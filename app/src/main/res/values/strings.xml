@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">UMOX</string>
     <string name="app_full_name">Unofficial Omoway OMO X App</string>
+    <string name="accessibility_service_description">Meneruskan input joystick stang motor OMOWAY (omo-*) ke Android Auto dan Standby Dashboard saat aplikasi di latar belakang.</string>
 </resources>

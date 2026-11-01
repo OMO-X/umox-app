@@ -308,8 +308,9 @@ class MediaEncoder(
                         } catch (_: Exception) {}
                     }
 
-                    eglCropper.renderToEncoder(transformMatrix, cropX, cropY, nowNs)
-                    eglCropper.renderToPreviewIfAttached(transformMatrix, cropX, cropY, nowNs)
+                    val isDashboard = ScreenCastService.currentMode == StreamMode.EV_DASHBOARD
+                    eglCropper.renderToEncoder(transformMatrix, cropX, cropY, nowNs, isDashboardMode = isDashboard)
+                    eglCropper.renderToPreviewIfAttached(transformMatrix, cropX, cropY, nowNs, isDashboardMode = isDashboard)
                     renderedFrames++
                 }
 

@@ -14,8 +14,17 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.SystemClock
+import android.util.Log
+import android.view.KeyEvent
 import android.view.Surface
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.withContext
 import com.umox.app.MainActivity
 import com.umox.app.aa.AaHeadlessReceiver
 import com.umox.app.config.AppConfig
@@ -144,6 +153,138 @@ class ScreenCastService : Service() {
 
         var onLogCallback: ((String) -> Unit)? = null
         var onStateChangedCallback: (() -> Unit)? = null
+
+        fun cancelAaLaunch() {
+            currentInstance?.let { service ->
+                service.aaWatchdogJob?.cancel()
+                service.aaWatchdogJob = null
+                if (currentMode == StreamMode.ANDROID_AUTO && (activeAaReceiver?.isVideoStreaming != true)) {
+                    service.serviceScope.launch(Dispatchers.Main) {
+                        service.startDashboardProjection(service.activeTargetIp, service.activeVideoPort, service.activeCtrlPort)
+                    }
+                }
+            }
+        }
+
+        fun isOmowayJoystick(event: KeyEvent): Boolean {
+            val device = event.device ?: android.view.InputDevice.getDevice(event.deviceId)
+            val name = device?.name?.trim().orEmpty()
+            if (name.isEmpty()) return false
+
+            // 1. HANYA routing jika berasal dari bluetooth omo-XX-XX-XX atau awalan omo-
+            if (name.startsWith("omo-", ignoreCase = true) || name.contains("omoway", ignoreCase = true)) {
+                return true
+            }
+
+            // 2. Nama motor tersimpan
+            val savedBleName = AppConfig.targetBleName.trim()
+            if (savedBleName.isNotBlank() && name.equals(savedBleName, ignoreCase = true)) {
+                return true
+            }
+
+            // 3. Descriptor MAC motor tersimpan
+            val savedBleMac = AppConfig.targetBleMac.trim().replace(":", "").replace("-", "")
+            val devDesc = device?.descriptor.orEmpty()
+            if (savedBleMac.isNotBlank() && devDesc.contains(savedBleMac, ignoreCase = true)) {
+                return true
+            }
+
+            // Bukan dari OMOWAY (Intercom helm, headset, tombol fisik HP) -> JANGAN ROUTING!
+            return false
+        }
+
+        fun handleJoystickKeyEvent(event: KeyEvent): Boolean {
+            // HANYA routing jika tombol berasal dari bluetooth omo-XX-XX-XX
+            // Jika dari intercom atau perangkat lainnya, JANGAN di-routing!
+            if (!isOmowayJoystick(event)) {
+                return false
+            }
+
+            val receiver = activeAaReceiver
+            if (receiver != null && isStreamingActive && currentMode == StreamMode.ANDROID_AUTO) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_VOLUME_UP -> {
+                            receiver.sendRotary(-1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                            receiver.sendRotary(1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_LEFT)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_RIGHT)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_HEADSETHOOK -> {
+                            if (event.repeatCount > 0) {
+                                if (event.repeatCount == 1) receiver.sendKey(AaHeadlessReceiver.KEYCODE_BACK)
+                            } else {
+                                receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_CENTER)
+                            }
+                            return true
+                        }
+                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
+                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_BACK)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_BUTTON_X -> {
+                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_NAVIGATION)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_BUTTON_Y -> {
+                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_MUSIC)
+                            return true
+                        }
+                    }
+                }
+                return true
+            }
+
+            val dashboard = activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+            if (dashboard != null) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_VOLUME_UP -> {
+                            dashboard.onJoystickUp()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                            dashboard.onJoystickDown()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                            dashboard.onJoystickLeft()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                            dashboard.onJoystickRight()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_HEADSETHOOK -> {
+                            dashboard.onJoystickEnter()
+                            return true
+                        }
+                    }
+                }
+                return true
+            }
+
+            return when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_HEADSETHOOK,
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> true
+                else -> false
+            }
+        }
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -156,6 +297,9 @@ class ScreenCastService : Service() {
     private var socketStreamer: SocketStreamer? = null
     private var controlChannelClient: ControlChannelClient? = null
     private var clusterMaintainJob: Job? = null
+    private var mediaSession: MediaSession? = null
+    private var mediaButtonReceiver: BroadcastReceiver? = null
+    private var aaWatchdogJob: Job? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -175,6 +319,67 @@ class ScreenCastService : Service() {
         AppConfig.loadFromPreferences(applicationContext)
         createNotificationChannel()
         acquireWakeLock()
+        initMediaSession()
+    }
+
+    private fun initMediaSession() {
+        try {
+            val session = MediaSession(applicationContext, "UMOX-HandlebarService").apply {
+                setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+                val state = PlaybackState.Builder()
+                    .setActions(
+                        PlaybackState.ACTION_PLAY or
+                        PlaybackState.ACTION_PAUSE or
+                        PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or
+                        PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackState.ACTION_STOP
+                    )
+                    .setState(PlaybackState.STATE_PLAYING, 0L, 1.0f)
+                    .build()
+                setPlaybackState(state)
+                setCallback(object : MediaSession.Callback() {
+                    override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                        val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                        }
+                        if (keyEvent != null && isOmowayJoystick(keyEvent)) {
+                            return handleJoystickKeyEvent(keyEvent)
+                        }
+                        return false
+                    }
+                })
+                isActive = true
+            }
+            mediaSession = session
+
+            val filter = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply {
+                priority = IntentFilter.SYSTEM_HIGH_PRIORITY
+            }
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (Intent.ACTION_MEDIA_BUTTON == intent?.action) {
+                        val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                        }
+                        if (keyEvent != null && isOmowayJoystick(keyEvent)) {
+                            handleJoystickKeyEvent(keyEvent)
+                            try { abortBroadcast() } catch (_: Exception) {}
+                        }
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            mediaButtonReceiver = receiver
+        } catch (e: Exception) {
+            Log.w("ScreenCastService", "Gagal inisialisasi MediaSession: ${e.message}")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -247,6 +452,9 @@ class ScreenCastService : Service() {
 
 
     fun startDashboardProjection(targetIp: String, videoPort: Int, ctrlPort: Int) {
+        activeTargetIp = targetIp
+        activeVideoPort = videoPort
+        activeCtrlPort = ctrlPort
         stopPipelineOnly()
         log("⚡ Memulai Hyper-Cockpit 2026 EV Dashboard (960×360 Native @ 60 FPS)...")
         isStreamingActive = true
@@ -328,6 +536,9 @@ class ScreenCastService : Service() {
     }
 
     private fun startAndroidAutoProjection(targetIp: String, videoPort: Int, ctrlPort: Int) {
+        activeTargetIp = targetIp
+        activeVideoPort = videoPort
+        activeCtrlPort = ctrlPort
         stopPipelineOnly()
         log("🚀 Memulai Android Auto Hardware Bridge (960×360 @ 60 FPS, 4 Mbps, GOP 6)...")
         isStreamingActive = true
@@ -373,6 +584,30 @@ class ScreenCastService : Service() {
         aaReceiver = receiver
         activeAaReceiver = receiver
         log("★ Pipeline Android Auto 60 FPS siap! Menunggu handshake $targetAaHost:5277 & motor $targetIp...")
+
+        // Watchdog 12 detik: jika video streaming AA tidak aktif dalam 12 detik, fallback otomatis ke EV Dashboard!
+        aaWatchdogJob = serviceScope.launch {
+            val startTime = SystemClock.elapsedRealtime()
+            val timeoutMs = 12000L
+            var streamingOk = false
+
+            while (SystemClock.elapsedRealtime() - startTime < timeoutMs) {
+                if (receiver.isVideoStreaming) {
+                    streamingOk = true
+                    log("✔ Android Auto video streaming aktif ke cluster!")
+                    break
+                }
+                delay(500)
+            }
+
+            if (!streamingOk && currentMode == StreamMode.ANDROID_AUTO) {
+                log("⚠ Android Auto timeout (12s tidak ada respon video dari $targetAaHost:5277) -> Kembali ke EV Dashboard...")
+                withContext(Dispatchers.Main) {
+                    startDashboardProjection(targetIp, videoPort, ctrlPort)
+                    activeDashboardRenderer?.setAaLoadingFailed("Android Auto gagal dimuat (Cek Server Head Unit)")
+                }
+            }
+        }
     }
 
     private fun startScreenProjection(
@@ -619,6 +854,8 @@ class ScreenCastService : Service() {
     }
 
     private fun stopPipelineOnly() {
+        aaWatchdogJob?.cancel()
+        aaWatchdogJob = null
         aaReceiver?.stop()
         aaReceiver = null
         activeAaReceiver = null
@@ -771,6 +1008,17 @@ class ScreenCastService : Service() {
         if (currentInstance === this) {
             currentInstance = null
         }
+        try {
+            mediaButtonReceiver?.let { unregisterReceiver(it) }
+        } catch (_: Exception) {}
+        mediaButtonReceiver = null
+
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+        } catch (_: Exception) {}
+        mediaSession = null
+
         stopProjection()
         releaseWakeLock()
         serviceScope.cancel()

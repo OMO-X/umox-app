@@ -218,200 +218,10 @@ class MainActivity : AppCompatActivity() {
      * dan meneruskannya langsung ke kanal Rotary & Key Android Auto (`AaHeadlessReceiver`).
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val receiver = ScreenCastService.activeAaReceiver
-        if (receiver != null && ScreenCastService.isStreamingActive &&
-            ScreenCastService.currentMode == StreamMode.ANDROID_AUTO
-        ) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_BUTTON_L1 -> {
-                        receiver.sendRotary(-1)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_PAGE_DOWN,
-                    KeyEvent.KEYCODE_BUTTON_R1 -> {
-                        receiver.sendRotary(1)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_LEFT)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_RIGHT)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                    KeyEvent.KEYCODE_SPACE,
-                    KeyEvent.KEYCODE_BUTTON_A -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_CENTER)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_BUTTON_B,
-                    KeyEvent.KEYCODE_ESCAPE -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_BACK)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_VOLUME_UP -> {
-                        if (AppConfig.joystickAsDpad) {
-                            // Routing Tombol Stang: Vol+ menjadi D-Pad ATAS / Rotary Scroll Up di Android Auto
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_UP)
-                            receiver.sendRotary(-1)
-                        } else {
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_VOLUME_UP)
-                        }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        if (AppConfig.joystickAsDpad) {
-                            // Routing Tombol Stang: Vol- menjadi D-Pad BAWAH / Rotary Scroll Down di Android Auto
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_DOWN)
-                            receiver.sendRotary(1)
-                        } else {
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_VOLUME_DOWN)
-                        }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                        if (AppConfig.joystickAsDpad) {
-                            // Routing Tombol Stang: Prev menjadi D-Pad KIRI di Android Auto
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_LEFT)
-                        } else {
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_MEDIA_PREVIOUS)
-                        }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                        if (AppConfig.joystickAsDpad) {
-                            // Routing Tombol Stang: Next menjadi D-Pad KANAN di Android Auto
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_RIGHT)
-                        } else {
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_MEDIA_NEXT)
-                        }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                    KeyEvent.KEYCODE_MEDIA_PLAY,
-                    KeyEvent.KEYCODE_MEDIA_PAUSE,
-                    KeyEvent.KEYCODE_HEADSETHOOK -> {
-                        if (AppConfig.joystickAsDpad) {
-                            // Routing Tombol Stang: Play/Pause menjadi D-Pad SELECT (Tekan) dan BACK (Tahan Lama)
-                            if (event.repeatCount > 0) {
-                                if (event.repeatCount == 1) {
-                                    receiver.sendKey(AaHeadlessReceiver.KEYCODE_BACK)
-                                }
-                            } else {
-                                receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_CENTER)
-                            }
-                        } else {
-                            receiver.sendKey(AaHeadlessReceiver.KEYCODE_MEDIA_PLAY_PAUSE)
-                        }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_VOLUME_MUTE -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_VOLUME_MUTE)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_M,
-                    KeyEvent.KEYCODE_BUTTON_X -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_NAVIGATION)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_N,
-                    KeyEvent.KEYCODE_BUTTON_Y -> {
-                        receiver.sendKey(AaHeadlessReceiver.KEYCODE_MUSIC)
-                        return true
-                    }
-                }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_BUTTON_L1,
-                    KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_PAGE_DOWN,
-                    KeyEvent.KEYCODE_BUTTON_R1,
-                    KeyEvent.KEYCODE_DPAD_LEFT,
-                    KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                    KeyEvent.KEYCODE_SPACE,
-                    KeyEvent.KEYCODE_BUTTON_A,
-                    KeyEvent.KEYCODE_BUTTON_B,
-                    KeyEvent.KEYCODE_ESCAPE,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                    KeyEvent.KEYCODE_MEDIA_PLAY,
-                    KeyEvent.KEYCODE_MEDIA_PAUSE,
-                    KeyEvent.KEYCODE_HEADSETHOOK,
-                    KeyEvent.KEYCODE_MEDIA_NEXT,
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-                    KeyEvent.KEYCODE_VOLUME_UP,
-                    KeyEvent.KEYCODE_VOLUME_DOWN,
-                    KeyEvent.KEYCODE_VOLUME_MUTE,
-                    KeyEvent.KEYCODE_M,
-                    KeyEvent.KEYCODE_BUTTON_X,
-                    KeyEvent.KEYCODE_N,
-                    KeyEvent.KEYCODE_BUTTON_Y -> return true
-                }
-            }
-        }
-        val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
-        if (dashboard != null) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_BUTTON_L1,
-                    KeyEvent.KEYCODE_VOLUME_UP -> {
-                        dashboard.onJoystickUp()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_PAGE_DOWN,
-                    KeyEvent.KEYCODE_BUTTON_R1,
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        dashboard.onJoystickDown()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_LEFT,
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                        dashboard.onJoystickLeft()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                        dashboard.onJoystickRight()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                    KeyEvent.KEYCODE_SPACE,
-                    KeyEvent.KEYCODE_BUTTON_A,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                    KeyEvent.KEYCODE_MEDIA_PLAY,
-                    KeyEvent.KEYCODE_HEADSETHOOK -> {
-                        dashboard.onJoystickEnter()
-                        return true
-                    }
-                }
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1,
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1,
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE,
-                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
-                    KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-                    KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> return true
-                }
-            }
+        // HANYA me-routing tombol jika berasal dari Bluetooth OMOWAY (omo-XX-XX-XX)
+        // Tombol dari intercom, headset, atau tombol fisik HP lolos ke sistem / pemutar musik!
+        if (ScreenCastService.handleJoystickKeyEvent(event)) {
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -824,6 +634,10 @@ class MainActivity : AppCompatActivity() {
                     refreshDashboardState()
                     if (info.groupFormed) {
                         appendLog("★ Wi-Fi Direct Motor Terhubung! Gateway: $ownerIp")
+                        if (!ScreenCastService.isStreamingActive) {
+                            appendLog("⚡ Otomatis meluncurkan Standby EV Dashboard ke OMOWAY ($ownerIp)...")
+                            startDashboardService()
+                        }
                     }
                 }
             },
@@ -1024,7 +838,28 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             wifiP2pProbe.registerAndListen()
+            wifiP2pProbe.discoverPeers()
             bleSniffer.startScan()
+
+            // Jika ada motor tersimpan di history, sambungkan otomatis
+            if (AppConfig.targetBleMac.isNotBlank()) {
+                val dev = discoveredBleDevices[AppConfig.targetBleMac]?.device
+                if (dev != null && !hasAutoConnectedBle) {
+                    hasAutoConnectedBle = true
+                    appendLog("★ Menyambungkan otomatis ke motor tersimpan: ${AppConfig.targetBleName} (${AppConfig.targetBleMac})")
+                    gattExplorer.connectAndExplore(dev)
+                }
+            }
+            if (AppConfig.targetP2pMac.isNotBlank()) {
+                wifiP2pProbe.connectToMotor(AppConfig.targetP2pMac)
+            }
+
+            // Jika Wi-Fi gateway 192.168.2.1 sudah tersambung dan belum streaming, auto-start Standby Dashboard!
+            val gw = getWifiGatewayIp()
+            if ((gw == "192.168.2.1" || wifiP2pProbe.isGroupConnected) && !ScreenCastService.isStreamingActive) {
+                appendLog("⚡ Terhubung ke motor ($gw). Otomatis meluncurkan Standby EV Dashboard...")
+                startDashboardService()
+            }
         } catch (e: Exception) {
             appendLog("⚠ Auto-discovery info: ${e.message}")
         }

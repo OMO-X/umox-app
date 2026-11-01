@@ -264,14 +264,21 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         return shader
     }
 
-    fun renderToEncoder(transformMatrix: FloatArray, cropX: Float, cropY: Float, presentationTimeNs: Long) {
+    fun renderToEncoder(
+        transformMatrix: FloatArray,
+        cropX: Float,
+        cropY: Float,
+        presentationTimeNs: Long,
+        isDashboardMode: Boolean = false
+    ) {
         drawFrame(
             transformMatrix,
             cropX,
             cropY,
             OmowayViewportConfig.outputWidth,
             OmowayViewportConfig.outputHeight,
-            useSafeMargins = OmowayViewportConfig.useClusterSafeMargins
+            useSafeMargins = if (isDashboardMode) false else OmowayViewportConfig.useClusterSafeMargins,
+            isDashboardMode = isDashboardMode
         )
         EGLExt.eglPresentationTimeANDROID(eglDisplay, encoderEglSurface, presentationTimeNs)
         if (!EGL14.eglSwapBuffers(eglDisplay, encoderEglSurface)) {
@@ -282,7 +289,13 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
     /**
      * Merender frame yang sama ke `TextureView` di layar HP (maks 30 FPS, non-blocking) seperti `u.java`.
      */
-    fun renderToPreviewIfAttached(transformMatrix: FloatArray, cropX: Float, cropY: Float, nowNs: Long) {
+    fun renderToPreviewIfAttached(
+        transformMatrix: FloatArray,
+        cropX: Float,
+        cropY: Float,
+        nowNs: Long,
+        isDashboardMode: Boolean = false
+    ) {
         var targetSt: SurfaceTexture? = null
         var w = 0
         var h = 0
@@ -336,7 +349,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
                     cropY,
                     w,
                     h,
-                    useSafeMargins = OmowayViewportConfig.useClusterSafeMargins
+                    useSafeMargins = if (isDashboardMode) false else OmowayViewportConfig.useClusterSafeMargins,
+                    isDashboardMode = isDashboardMode
                 )
                 if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) {
                     releasePreviewSurface()
@@ -353,7 +367,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         cropY: Float,
         surfaceWidth: Int,
         surfaceHeight: Int,
-        useSafeMargins: Boolean
+        useSafeMargins: Boolean,
+        isDashboardMode: Boolean = false
     ) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -385,17 +400,18 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(glProgram, "transform"), 1, false, transformMatrix, 0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(glProgram, "crop"), cropX, cropY)
 
-        val boostActive = OmowayViewportConfig.colorBoostEnabled
+        val boostActive = !isDashboardMode && OmowayViewportConfig.colorBoostEnabled
         val brightness = if (boostActive) OmowayViewportConfig.boostBrightness else 0.0f
         val contrast = if (boostActive) OmowayViewportConfig.boostContrast else 1.0f
         val gamma = if (boostActive) OmowayViewportConfig.boostGamma else 1.0f
         val saturation = if (boostActive) OmowayViewportConfig.boostSaturation else 1.0f
+        val sharpen = if (boostActive) OmowayViewportConfig.edgeSharpening else 0.0f
 
         GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uBrightness"), brightness)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uContrast"), contrast)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uGamma"), gamma)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uSaturation"), saturation)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uSharpen"), OmowayViewportConfig.edgeSharpening)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uSharpen"), sharpen)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
