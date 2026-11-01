@@ -2331,6 +2331,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startYouTubeCastService(videoId: String? = null) {
+        if (ScreenCastService.isStreamingActive && ScreenCastService.currentMode == StreamMode.YOUTUBE_CAST && videoId != null) {
+            appendLog("🎬 Mengganti video YouTube aktif: $videoId")
+            youtubePlayer?.loadVideo(videoId)
+            return
+        }
+
         val targetIp = binding.etClusterIp.text.toString().ifBlank { AppConfig.defaultClusterIp }
         val ctrlPort = binding.etControlPort.text.toString().toIntOrNull() ?: AppConfig.defaultControlPort
         val videoPort = binding.etVideoPort.text.toString().toIntOrNull() ?: AppConfig.defaultVideoPort

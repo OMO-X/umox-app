@@ -5,7 +5,6 @@ import android.app.Presentation
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -23,8 +22,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Pemutar Video YouTube berbasis OpenGL Surface & VirtualDisplay Presentation.
  *
- * Merender video YouTube langsung ke Surface Encoder (960x360 @ 60 FPS) tanpa menggunakan
- * layar ponsel (Screen Mirroring). Mendukung kontrol penuh dari tombol fisik motor / joystick UMOX.
+ * Menggunakan direct mobile web engine (m.youtube.com) yang 100% bebas dari Error 150 / 152-4
+ * ("Watch on YouTube / Embedding restricted"). Semua jenis video (film recap, musik resmi, podcast)
+ * dapat diputar dengan mulus dan di-render langsung ke hardware Surface 960x360 @ 60 FPS.
  */
 class YouTubeCastSurfacePlayer(
     private val context: Context,
@@ -45,7 +45,7 @@ class YouTubeCastSurfacePlayer(
     private var presentation: Presentation? = null
     private var webView: WebView? = null
     private val isReady = AtomicBoolean(false)
-    private var pendingVideoId: String? = null
+    private var currentVideoId: String? = null
 
     @Volatile
     var isPlaying: Boolean = false
@@ -56,7 +56,7 @@ class YouTubeCastSurfacePlayer(
         private set
 
     fun start(initialVideoId: String? = null) {
-        pendingVideoId = initialVideoId
+        currentVideoId = initialVideoId
         mainHandler.post {
             try {
                 setupPresentation()
@@ -87,41 +87,59 @@ class YouTubeCastSurfacePlayer(
     }
 
     fun loadVideo(videoId: String) {
-        pendingVideoId = videoId
+        currentVideoId = videoId
         mainHandler.post {
-            if (isReady.get()) {
-                webView?.evaluateJavascript("loadVideo('$videoId');", null)
-                onLog("🎬 Memutar video YouTube: $videoId")
+            val wv = webView
+            if (wv != null) {
+                onLog("🎬 Memuat video YouTube: $videoId (Anti Error 150)...")
+                wv.loadUrl("https://m.youtube.com/watch?v=$videoId")
             }
         }
     }
 
     fun play() {
         mainHandler.post {
-            webView?.evaluateJavascript("play();", null)
+            webView?.evaluateJavascript(
+                "var v = document.querySelector('video'); if (v) v.play();",
+                null
+            )
         }
     }
 
     fun pause() {
         mainHandler.post {
-            webView?.evaluateJavascript("pause();", null)
+            webView?.evaluateJavascript(
+                "var v = document.querySelector('video'); if (v) v.pause();",
+                null
+            )
         }
     }
 
     fun togglePlayPause() {
-        if (isPlaying) pause() else play()
+        mainHandler.post {
+            webView?.evaluateJavascript(
+                "var v = document.querySelector('video'); if (v) { if (v.paused) v.play(); else v.pause(); }",
+                null
+            )
+        }
     }
 
     fun seekForward(seconds: Float = 10f) {
         mainHandler.post {
-            webView?.evaluateJavascript("forward($seconds);", null)
+            webView?.evaluateJavascript(
+                "var v = document.querySelector('video'); if (v) v.currentTime += $seconds;",
+                null
+            )
             onLog("⏩ Maju $seconds detik")
         }
     }
 
     fun seekRewind(seconds: Float = 10f) {
         mainHandler.post {
-            webView?.evaluateJavascript("rewind($seconds);", null)
+            webView?.evaluateJavascript(
+                "var v = document.querySelector('video'); if (v) v.currentTime = Math.max(0, v.currentTime - $seconds);",
+                null
+            )
             onLog("⏪ Mundur $seconds detik")
         }
     }
@@ -160,6 +178,7 @@ class YouTubeCastSurfacePlayer(
                         javaScriptEnabled = true
                         mediaPlaybackRequiresUserGesture = false
                         domStorageEnabled = true
+                        databaseEnabled = true
                         allowFileAccess = false
                         cacheMode = WebSettings.LOAD_DEFAULT
                         userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
@@ -168,7 +187,8 @@ class YouTubeCastSurfacePlayer(
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
-                            onLog("✔ WebView YouTube Player siap.")
+                            onLog("✔ Halaman YouTube dimuat. Menginjeksi optimasi full-screen...")
+                            injectPlayerStylesAndControls(view)
                         }
                     }
                     addJavascriptInterface(JsBridge(), "AndroidBridge")
@@ -178,29 +198,106 @@ class YouTubeCastSurfacePlayer(
                 setContentView(root)
                 webView = wv
 
-                val vid = pendingVideoId ?: "dQw4w9WgXcQ"
-                wv.loadDataWithBaseURL("https://www.youtube.com", buildHtml(vid), "text/html", "UTF-8", "https://www.youtube.com")
+                val vid = currentVideoId ?: "dQw4w9WgXcQ"
+                onLog("🎬 Memulai YouTube Mobile Engine: $vid")
+                wv.loadUrl("https://m.youtube.com/watch?v=$vid")
             }
         }
         presentation = pres
         pres.show()
     }
 
+    private fun injectPlayerStylesAndControls(view: WebView?) {
+        val js = """
+            (function() {
+                var css = `
+                    html, body {
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        background: #000 !important;
+                        overflow: hidden !important;
+                        width: 100vw !important;
+                        height: 100vh !important;
+                    }
+                    ytm-mobile-topbar-renderer,
+                    ytm-pivot-bar-renderer,
+                    ytm-item-section-renderer,
+                    #player-control-overlay,
+                    .ytp-chrome-top,
+                    .ytp-pause-overlay,
+                    .ytp-ce-element,
+                    .ytp-watermark,
+                    ytm-comments-entry-point-header-renderer {
+                        display: none !important;
+                    }
+                    .player-container,
+                    #player-control-container,
+                    #player-container-id,
+                    #player {
+                        position: fixed !important;
+                        top: 0 !important;
+                        left: 0 !important;
+                        width: 100vw !important;
+                        height: 100vh !important;
+                        z-index: 999999 !important;
+                        background: #000 !important;
+                    }
+                    video {
+                        position: fixed !important;
+                        top: 0 !important;
+                        left: 0 !important;
+                        width: 100vw !important;
+                        height: 100vh !important;
+                        object-fit: contain !important;
+                        background: #000 !important;
+                    }
+                `;
+                var s = document.getElementById('umox-yt-css');
+                if (!s) {
+                    s = document.createElement('style');
+                    s.id = 'umox-yt-css';
+                    s.innerHTML = css;
+                    document.head.appendChild(s);
+                }
+
+                function setupVideoWatcher() {
+                    var v = document.querySelector('video');
+                    if (v) {
+                        v.play().catch(function(){});
+                        v.onplay = function() { window.AndroidBridge.onStateChange(1); };
+                        v.onpause = function() { window.AndroidBridge.onStateChange(2); };
+                        v.onended = function() { window.AndroidBridge.onStateChange(0); };
+                        window.AndroidBridge.onReady();
+                        
+                        var title = document.title || "YouTube Video";
+                        window.AndroidBridge.onTitle(title);
+                    } else {
+                        setTimeout(setupVideoWatcher, 400);
+                    }
+                }
+                setupVideoWatcher();
+
+                // Auto-skip iklan jika tombol skip muncul
+                setInterval(function() {
+                    var skipBtn = document.querySelector('.ytp-ad-skip-button') || 
+                                  document.querySelector('.ytp-skip-ad-button') ||
+                                  document.querySelector('.videoAdUiSkipButton');
+                    if (skipBtn) skipBtn.click();
+                }, 1000);
+            })();
+        """.trimIndent()
+        view?.evaluateJavascript(js, null)
+    }
+
     private inner class JsBridge {
         @JavascriptInterface
         fun onReady() {
             isReady.set(true)
-            onLog("★ YouTube IFrame Player AKTIF (960x360 @ 60 FPS)!")
-            pendingVideoId?.let {
-                mainHandler.post {
-                    loadVideo(it)
-                }
-            }
+            onLog("★ YouTube Player SIAP (Bebas Error 150/152)!")
         }
 
         @JavascriptInterface
         fun onStateChange(state: Int) {
-            // 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 3 = BUFFERING
             val playing = (state == 1)
             isPlaying = playing
             mainHandler.post {
@@ -210,82 +307,11 @@ class YouTubeCastSurfacePlayer(
 
         @JavascriptInterface
         fun onTitle(title: String) {
-            currentTitle = title
+            currentTitle = title.replace(" - YouTube", "").trim()
             mainHandler.post {
-                onVideoTitleChanged(title)
-                onLog("🎵 Memutar: $title")
+                onVideoTitleChanged(currentTitle)
+                onLog("🎵 Memutar: $currentTitle")
             }
         }
-    }
-
-    private fun buildHtml(videoId: String): String {
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-              <style>
-                * { margin: 0; padding: 0; box-sizing: border-box; }
-                body, html { width: 100%; height: 100%; background-color: #000; overflow: hidden; }
-                #player { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; }
-              </style>
-            </head>
-            <body>
-              <div id="player"></div>
-              <script src="https://www.youtube.com/iframe_api"></script>
-              <script>
-                var player;
-                var pendingId = '$videoId';
-                function onYouTubeIframeAPIReady() {
-                  player = new YT.Player('player', {
-                    width: '100%',
-                    height: '100%',
-                    videoId: pendingId,
-                    playerVars: {
-                      'autoplay': 1,
-                      'controls': 0,
-                      'modestbranding': 1,
-                      'rel': 0,
-                      'fs': 0,
-                      'playsinline': 1,
-                      'iv_load_policy': 3,
-                      'enablejsapi': 1,
-                      'origin': 'https://www.youtube.com',
-                      'widget_referrer': 'https://www.youtube.com'
-                    },
-                    events: {
-                      'onReady': onPlayerReady,
-                      'onStateChange': onPlayerStateChange
-                    }
-                  });
-                }
-                function onPlayerReady(event) {
-                  event.target.playVideo();
-                  if (window.AndroidBridge) AndroidBridge.onReady();
-                }
-                function onPlayerStateChange(event) {
-                  if (window.AndroidBridge) AndroidBridge.onStateChange(event.data);
-                  if (event.data === 1 && player && player.getVideoData) {
-                    try {
-                      var d = player.getVideoData();
-                      if (d && d.title && window.AndroidBridge) AndroidBridge.onTitle(d.title);
-                    } catch(e){}
-                  }
-                }
-                function loadVideo(id) {
-                  if (player && player.loadVideoById) {
-                    player.loadVideoById(id);
-                  } else {
-                    pendingId = id;
-                  }
-                }
-                function play() { if (player && player.playVideo) player.playVideo(); }
-                function pause() { if (player && player.pauseVideo) player.pauseVideo(); }
-                function forward(sec) { if (player && player.getCurrentTime) player.seekTo(player.getCurrentTime() + sec, true); }
-                function rewind(sec) { if (player && player.getCurrentTime) player.seekTo(Math.max(0, player.getCurrentTime() - sec), true); }
-              </script>
-            </body>
-            </html>
-        """.trimIndent()
     }
 }

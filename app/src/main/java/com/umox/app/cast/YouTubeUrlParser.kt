@@ -4,7 +4,7 @@ import java.util.regex.Pattern
 
 object YouTubeUrlParser {
     private val YOUTUBE_PATTERN = Pattern.compile(
-        "(?:youtu\\.be\\/|youtube\\.com\\/(?:embed\\/|v\\/|watch\\?v=|watch\\?.+&v=|shorts\\/))([a-zA-Z0-9_-]{11})"
+        "(?:youtu\\.be\\/|(?:m\\.|www\\.)?youtube\\.com\\/(?:embed\\/|v\\/|watch\\?v=|watch\\?.+&v=|shorts\\/))([a-zA-Z0-9_-]{11})"
     )
 
     fun extractVideoId(text: String?): String? {
