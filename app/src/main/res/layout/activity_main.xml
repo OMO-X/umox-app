@@ -537,6 +537,24 @@
                 app:backgroundTint="#00E5FF"
                 app:cornerRadius="14dp" />
 
+            <!-- TOMBOL HYPER-COCKPIT 2026 EV DASHBOARD (STANDBY OMOWAY) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStartDashboard"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="⚡  DASHBOARD EV 2026 (STANDBY OMOWAY)"
+                android:textColor="#00F0FF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:backgroundTint="#0C1B2A"
+                app:cornerRadius="12dp"
+                app:strokeColor="#00F0FF"
+                app:strokeWidth="1.2dp" />
+
             <!-- TOMBOL STOP STREAMING (Muncul saat streaming aktif) -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnStopCast"

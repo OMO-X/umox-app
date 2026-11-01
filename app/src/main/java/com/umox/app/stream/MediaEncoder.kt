@@ -81,9 +81,14 @@ class MediaEncoder(
     private var activeCodec: MediaCodec? = null
 
     /**
-     * Mode 1: Mulai pipeline 60 FPS OpenGL Surface Bridge untuk Android Auto (input 1280x720 -> crop 1120x360 -> encode 960x360).
+     * Mode 1: Mulai pipeline 60 FPS OpenGL Surface Bridge (default untuk Android Auto: input 1280x720 -> crop 1120x360 -> encode 960x360).
      */
-    fun startSurfaceBridge(): Surface? {
+    fun startSurfaceBridge(
+        sourceWidth: Int = OmowayViewportConfig.aaSourceWidth,
+        sourceHeight: Int = OmowayViewportConfig.aaSourceHeight,
+        cropX: Float = OmowayViewportConfig.aaActiveWidth.toFloat() / OmowayViewportConfig.aaSourceWidth.toFloat(),
+        cropY: Float = OmowayViewportConfig.aaActiveHeight.toFloat() / OmowayViewportConfig.aaSourceHeight.toFloat()
+    ): Surface? {
         if (isRunning.get()) return decoderInputSurface
         val readyLatch = CountDownLatch(1)
         var startupError: Throwable? = null
@@ -91,10 +96,10 @@ class MediaEncoder(
         isRunning.set(true)
         encoderThread = Thread({
             runGlEncoderLoop(
-                sourceWidth = OmowayViewportConfig.aaSourceWidth,
-                sourceHeight = OmowayViewportConfig.aaSourceHeight,
-                cropX = OmowayViewportConfig.aaActiveWidth.toFloat() / OmowayViewportConfig.aaSourceWidth.toFloat(),
-                cropY = OmowayViewportConfig.aaActiveHeight.toFloat() / OmowayViewportConfig.aaSourceHeight.toFloat(),
+                sourceWidth = sourceWidth,
+                sourceHeight = sourceHeight,
+                cropX = cropX,
+                cropY = cropY,
                 mediaProjection = null,
                 onReady = { readyLatch.countDown() },
                 onError = { err ->
@@ -115,6 +120,18 @@ class MediaEncoder(
         }
         onLog("✔ 60 FPS OpenGL H.264 Bridge aktif (${width}x${height} @ ${currentFps}fps, ${currentBitrate / 1000} kbps CBR, KeyInt=6).")
         return decoderInputSurface
+    }
+
+    /**
+     * Mode Native 1:1 untuk Dashboard EV Head Unit Omoway (960x360 tanpa crop).
+     */
+    fun startNativeSurfaceBridge(): Surface? {
+        return startSurfaceBridge(
+            sourceWidth = width,
+            sourceHeight = height,
+            cropX = 1.0f,
+            cropY = 1.0f
+        )
     }
 
     /**

@@ -44,6 +44,7 @@ import com.umox.app.ble.BleDeviceItem
 import com.umox.app.ble.BleSniffer
 import com.umox.app.ble.GattExplorer
 import com.umox.app.config.AppConfig
+import com.umox.app.ui.EvDashboardRenderer
 import com.umox.app.databinding.ActivityMainBinding
 import com.umox.app.discovery.UmoxPeerDiscovery
 import com.umox.app.stream.OmowayViewportConfig
@@ -360,6 +361,58 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+        if (dashboard != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_PAGE_UP,
+                    KeyEvent.KEYCODE_BUTTON_L1,
+                    KeyEvent.KEYCODE_VOLUME_UP -> {
+                        dashboard.onJoystickUp()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        dashboard.onJoystickDown()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                        dashboard.onJoystickLeft()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        dashboard.onJoystickRight()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_SPACE,
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_HEADSETHOOK -> {
+                        dashboard.onJoystickEnter()
+                        return true
+                    }
+                }
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1,
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE,
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                    KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> return true
+                }
+            }
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -382,6 +435,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.textureLivePreview.setOnTouchListener { view, event ->
+            val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+            if (ScreenCastService.currentMode == StreamMode.EV_DASHBOARD && dashboard != null && view.width > 0 && view.height > 0) {
+                if (event.action == MotionEvent.ACTION_UP) {
+                    val normX = event.x / view.width.toFloat()
+                    val normY = event.y / view.height.toFloat()
+                    if (normX >= 0.60f) {
+                        val tileYStart = 0.12f
+                        val tileYEnd = 0.90f
+                        val tileFrac = ((normY - tileYStart) / (tileYEnd - tileYStart)).coerceIn(0f, 0.99f)
+                        val tileIndex = (tileFrac * 6f).toInt().coerceIn(0, 5)
+                        if (dashboard.selectedIndex.get() == tileIndex) {
+                            dashboard.onJoystickEnter()
+                        } else {
+                            dashboard.selectedIndex.set(tileIndex)
+                        }
+                    }
+                }
+                return@setOnTouchListener true
+            }
             val receiver = ScreenCastService.activeAaReceiver
             if (receiver != null && view.width > 0 && view.height > 0) {
                 val outW = OmowayViewportConfig.outputWidth.toFloat()
@@ -1599,6 +1671,11 @@ class MainActivity : AppCompatActivity() {
             resolveCompetingAppConflict()
         }
 
+        // EV Hyper-Cockpit 2026 Dashboard Standby
+        binding.btnStartDashboard.setOnClickListener {
+            startDashboardService()
+        }
+
         // Primary CTA: Mulai / Restart Android Auto 60 FPS
         binding.btnStartAndroidAuto.setOnClickListener {
             if (AppConfig.appMode == AppConfig.AppMode.SERVER) {
@@ -1621,28 +1698,37 @@ class MainActivity : AppCompatActivity() {
         // Rotary Knob Controls (seperti knob stang motor & WayXAuto)
         binding.btnRotaryPrev.setOnClickListener {
             val receiver = ScreenCastService.activeAaReceiver
-            if (receiver != null) {
+            val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+            if (receiver != null && ScreenCastService.currentMode == StreamMode.ANDROID_AUTO) {
                 receiver.sendRotary(-1)
+            } else if (dashboard != null) {
+                dashboard.onJoystickUp()
             } else {
-                Toast.makeText(this, "Mulai Android Auto terlebih dahulu", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Mulai Android Auto atau EV Dashboard terlebih dahulu", Toast.LENGTH_SHORT).show()
             }
         }
 
         binding.btnRotarySelect.setOnClickListener {
             val receiver = ScreenCastService.activeAaReceiver
-            if (receiver != null) {
+            val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+            if (receiver != null && ScreenCastService.currentMode == StreamMode.ANDROID_AUTO) {
                 receiver.sendKey(AaHeadlessReceiver.KEYCODE_DPAD_CENTER)
+            } else if (dashboard != null) {
+                dashboard.onJoystickEnter()
             } else {
-                Toast.makeText(this, "Mulai Android Auto terlebih dahulu", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Mulai Android Auto atau EV Dashboard terlebih dahulu", Toast.LENGTH_SHORT).show()
             }
         }
 
         binding.btnRotaryNext.setOnClickListener {
             val receiver = ScreenCastService.activeAaReceiver
-            if (receiver != null) {
+            val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
+            if (receiver != null && ScreenCastService.currentMode == StreamMode.ANDROID_AUTO) {
                 receiver.sendRotary(1)
+            } else if (dashboard != null) {
+                dashboard.onJoystickDown()
             } else {
-                Toast.makeText(this, "Mulai Android Auto terlebih dahulu", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Mulai Android Auto atau EV Dashboard terlebih dahulu", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -2029,6 +2115,7 @@ class MainActivity : AppCompatActivity() {
             )
             val modeLabel = when (mode) {
                 StreamMode.ANDROID_AUTO -> "ANDROID AUTO"
+                StreamMode.EV_DASHBOARD -> "EV DASHBOARD 2026"
                 StreamMode.SCREEN_MIRROR -> "MIRROR LAYAR"
                 StreamMode.TEST_PATTERN -> "TEST VIDEO"
                 StreamMode.IDLE -> "IDLE"
@@ -2056,6 +2143,12 @@ class MainActivity : AppCompatActivity() {
             )
 
             binding.btnStopCast.visibility = View.VISIBLE
+            binding.btnStartDashboard.text = if (mode == StreamMode.EV_DASHBOARD) {
+                "⚡  EV DASHBOARD AKTIF (60 FPS)"
+            } else {
+                "⚡  DASHBOARD EV 2026 (STANDBY OMOWAY)"
+            }
+
             binding.btnStartAndroidAuto.text = if (mode == StreamMode.ANDROID_AUTO) {
                 "🔄  RESTART ANDROID AUTO (60 FPS)"
             } else {
@@ -2083,6 +2176,26 @@ class MainActivity : AppCompatActivity() {
                 "🚀  MULAI ANDROID AUTO (60 FPS)"
             }
         }
+    }
+
+    private fun startDashboardService() {
+        val targetIp = binding.etClusterIp.text.toString().ifBlank { AppConfig.defaultClusterIp }
+        val ctrlPort = binding.etControlPort.text.toString().toIntOrNull() ?: AppConfig.defaultControlPort
+        val videoPort = binding.etVideoPort.text.toString().toIntOrNull() ?: AppConfig.defaultVideoPort
+
+        val serviceIntent = Intent(this, ScreenCastService::class.java).apply {
+            action = ScreenCastService.ACTION_START_DASHBOARD
+            putExtra(ScreenCastService.EXTRA_TARGET_IP, targetIp)
+            putExtra(ScreenCastService.EXTRA_CTRL_PORT, ctrlPort)
+            putExtra(ScreenCastService.EXTRA_VIDEO_PORT, videoPort)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+        appendLog("⚡ Memulai Hyper-Cockpit 2026 EV Dashboard ke Omoway ($targetIp)...")
     }
 
     private fun startAndroidAutoService() {

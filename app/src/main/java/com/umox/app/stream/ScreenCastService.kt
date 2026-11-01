@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import com.umox.app.MainActivity
 import com.umox.app.aa.AaHeadlessReceiver
 import com.umox.app.config.AppConfig
+import com.umox.app.ui.EvDashboardRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,13 +33,15 @@ enum class StreamMode {
     IDLE,
     ANDROID_AUTO,
     SCREEN_MIRROR,
-    TEST_PATTERN
+    TEST_PATTERN,
+    EV_DASHBOARD
 }
 
 class ScreenCastService : Service() {
 
     companion object {
         const val ACTION_START_ANDROID_AUTO = "com.umox.app.stream.START_ANDROID_AUTO"
+        const val ACTION_START_DASHBOARD = "com.umox.app.stream.START_DASHBOARD"
         const val ACTION_START_SCREEN = "com.umox.app.stream.START_SCREEN"
         const val ACTION_START_PATTERN = "com.umox.app.stream.START_PATTERN"
         const val ACTION_STOP = "com.umox.app.stream.STOP"
@@ -62,6 +65,10 @@ class ScreenCastService : Service() {
 
         @Volatile
         var activeAaReceiver: AaHeadlessReceiver? = null
+            private set
+
+        @Volatile
+        var activeDashboardRenderer: EvDashboardRenderer? = null
             private set
 
         @Volatile
@@ -145,6 +152,7 @@ class ScreenCastService : Service() {
     private var aaReceiver: AaHeadlessReceiver? = null
     private var mediaEncoder: MediaEncoder? = null
     private var assetPlayer: H264AssetPlayer? = null
+    private var evDashboardRenderer: EvDashboardRenderer? = null
     private var socketStreamer: SocketStreamer? = null
     private var controlChannelClient: ControlChannelClient? = null
     private var clusterMaintainJob: Job? = null
@@ -201,6 +209,15 @@ class ScreenCastService : Service() {
                     startScreenProjection(resultCode, resultData, targetIp, videoPort, ctrlPort)
                 }
             }
+            ACTION_START_DASHBOARD -> {
+                val notif = buildNotification("EV Cockpit Dashboard Aktif (960×360)")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notif)
+                }
+                startDashboardProjection(targetIp, videoPort, ctrlPort)
+            }
             ACTION_START_PATTERN -> {
                 val notif = buildNotification("Test Video Baseline Aktif (960×360)")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -226,6 +243,88 @@ class ScreenCastService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+
+    fun startDashboardProjection(targetIp: String, videoPort: Int, ctrlPort: Int) {
+        stopPipelineOnly()
+        log("⚡ Memulai Hyper-Cockpit 2026 EV Dashboard (960×360 Native @ 60 FPS)...")
+        isStreamingActive = true
+        currentMode = StreamMode.EV_DASHBOARD
+        resetStats()
+        onStateChangedCallback?.invoke()
+
+        ensureClusterSocketsAndLoop(targetIp, videoPort, ctrlPort)
+
+        val encoder = MediaEncoder(
+            width = 960,
+            height = 360,
+            dpi = 160,
+            bitrate = AppConfig.currentBitrate,
+            fps = AppConfig.currentFps,
+            onFrameEncoded = { frame ->
+                onNewEncodedFrame(frame)
+            },
+            onLog = { log(it) }
+        )
+        val bridgeSurface = encoder.startNativeSurfaceBridge()
+        mediaEncoder = encoder
+
+        if (bridgeSurface != null) {
+            val renderer = EvDashboardRenderer(applicationContext) { action, param ->
+                onDashboardAction(action, param, targetIp, videoPort, ctrlPort)
+            }
+            renderer.start(bridgeSurface, 30)
+            evDashboardRenderer = renderer
+            activeDashboardRenderer = renderer
+            log("★ Hyper-Cockpit EV Dashboard aktif pada layar OMOWAY (Kontrol via Joystick Stang)!")
+        } else {
+            log("✖ Gagal mengalokasikan Native Surface Bridge untuk EV Dashboard.")
+        }
+    }
+
+    private fun onDashboardAction(
+        action: EvDashboardRenderer.DashboardMenuAction,
+        param: Int,
+        targetIp: String,
+        videoPort: Int,
+        ctrlPort: Int
+    ) {
+        when (action) {
+            EvDashboardRenderer.DashboardMenuAction.TOGGLE_ANDROID_AUTO -> {
+                if (param == 1) {
+                    log("🚀 Perintah Dashboard: Menjalankan Android Auto 60 FPS...")
+                    serviceScope.launch(Dispatchers.Main) {
+                        startAndroidAutoProjection(targetIp, videoPort, ctrlPort)
+                    }
+                } else {
+                    log("⏹ Perintah Dashboard: Menghentikan Android Auto -> Kembali ke EV Dashboard...")
+                    serviceScope.launch(Dispatchers.Main) {
+                        startDashboardProjection(targetIp, videoPort, ctrlPort)
+                    }
+                }
+            }
+            EvDashboardRenderer.DashboardMenuAction.CYCLE_ANTI_REDUP -> {
+                log("⚡ Perintah Dashboard: Boost Anti-Redup level $param diterapkan.")
+            }
+            EvDashboardRenderer.DashboardMenuAction.TOGGLE_APP_MODE -> {
+                log("🔀 Perintah Dashboard: Mode aplikasi diubah ke ${AppConfig.appMode.name}.")
+                onStateChangedCallback?.invoke()
+            }
+            EvDashboardRenderer.DashboardMenuAction.CYCLE_STREAM_QUALITY -> {
+                log("📶 Perintah Dashboard: Kualitas stream diubah ke ${AppConfig.getQualityTitle(param)}.")
+                mediaEncoder?.requestKeyFrame()
+            }
+            EvDashboardRenderer.DashboardMenuAction.CYCLE_SAFE_MARGIN -> {
+                log("🌓 Perintah Dashboard: Margin aman HUD diubah ke ${param}px.")
+            }
+            EvDashboardRenderer.DashboardMenuAction.RECONNECT_CLUSTER -> {
+                log("🔄 Perintah Dashboard: Mereset soket koneksi motor...")
+                socketStreamer?.disconnect()
+                controlChannelClient?.disconnect()
+                mediaEncoder?.requestKeyFrame()
+            }
+        }
     }
 
     private fun startAndroidAutoProjection(targetIp: String, videoPort: Int, ctrlPort: Int) {
@@ -529,6 +628,9 @@ class ScreenCastService : Service() {
 
         assetPlayer?.stop()
         assetPlayer = null
+        evDashboardRenderer?.stop()
+        evDashboardRenderer = null
+        activeDashboardRenderer = null
 
         try {
             mediaProjection?.stop()
