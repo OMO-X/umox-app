@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private val discoveredP2pPeers = mutableMapOf<String, android.net.wifi.p2p.WifiP2pDevice>()
     private val discoveredServers = java.util.concurrent.ConcurrentHashMap<String, com.umox.app.discovery.DiscoveredServer>()
     private var hasAutoConnectedBle = false
+    private var hasAutoStartedDashboardOnConnect = false
     private var activePreviewSurface: Surface? = null
     private var pendingAutoStartAaAfterSettings = false
 
@@ -1740,6 +1741,21 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val p2pActive = if (AppConfig.appMode == AppConfig.AppMode.SERVER) false else wifiP2pProbe.isGroupConnected
+            val gw = getWifiGatewayIp()
+            val targetCluster = binding.etClusterIp.text.toString().trim().ifBlank { AppConfig.defaultClusterIp }
+            val isMotorWifi = (gw == "192.168.2.1" || gw == targetCluster)
+            val motorNetworkAvailable = isMotorWifi || p2pActive
+
+            if (motorNetworkAvailable && !ScreenCastService.isStreamingActive && !hasAutoStartedDashboardOnConnect) {
+                hasAutoStartedDashboardOnConnect = true
+                uiHandler.post {
+                    appendLog("⚡ Terhubung ke Wi-Fi motor ($gw). Otomatis meluncurkan Standby EV Dashboard...")
+                    startDashboardService()
+                }
+            } else if (!motorNetworkAvailable) {
+                hasAutoStartedDashboardOnConnect = false
+            }
+
             if (isAaServerListening != active || isMotorNetworkReady != p2pActive) {
                 isAaServerListening = active
                 isMotorNetworkReady = p2pActive

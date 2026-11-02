@@ -88,7 +88,7 @@ object AppConfig {
      * 4: Full HD Tajam (11.0 Mbps, 60 FPS - Teks & Peta Sangat Jelas)
      * 5: Super HD Ultra / Maksimum (16.0 Mbps, 60 FPS - Detail Maksimum Tanpa Kompresi)
      */
-    var streamQualityLevel: Int = 3
+    var streamQualityLevel: Int = 4
 
     val currentBitrate: Int
         get() = when (streamQualityLevel) {
@@ -220,7 +220,7 @@ object AppConfig {
         OmowayViewportConfig.edgeSharpening = sp.getFloat("pref_edge_sharpening", 0.45f)
 
         joystickAsDpad = sp.getBoolean("pref_joystick_as_dpad", true)
-        streamQualityLevel = sp.getInt("pref_stream_quality_level", 3).coerceIn(1, 5)
+        streamQualityLevel = sp.getInt("pref_stream_quality_level", 4).coerceIn(1, 5)
     }
 
     fun setStreamQualityLevel(context: Context, level: Int) {

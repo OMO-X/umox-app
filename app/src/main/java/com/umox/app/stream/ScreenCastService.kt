@@ -156,6 +156,8 @@ class ScreenCastService : Service() {
 
         fun cancelAaLaunch() {
             currentInstance?.let { service ->
+                service.aaLaunchJob?.cancel()
+                service.aaLaunchJob = null
                 service.aaWatchdogJob?.cancel()
                 service.aaWatchdogJob = null
                 if (currentMode == StreamMode.ANDROID_AUTO && (activeAaReceiver?.isVideoStreaming != true)) {
@@ -300,6 +302,7 @@ class ScreenCastService : Service() {
     private var mediaSession: MediaSession? = null
     private var mediaButtonReceiver: BroadcastReceiver? = null
     private var aaWatchdogJob: Job? = null
+    private var aaLaunchJob: Job? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -502,11 +505,11 @@ class ScreenCastService : Service() {
             EvDashboardRenderer.DashboardMenuAction.TOGGLE_ANDROID_AUTO -> {
                 if (param == 1) {
                     log("🚀 Perintah Dashboard: Menjalankan Android Auto 60 FPS...")
-                    serviceScope.launch(Dispatchers.Main) {
-                        startAndroidAutoProjection(targetIp, videoPort, ctrlPort)
-                    }
+                    launchAndroidAutoWithLiveLoading(targetIp, videoPort, ctrlPort)
                 } else {
-                    log("⏹ Perintah Dashboard: Menghentikan Android Auto -> Kembali ke EV Dashboard...")
+                    log("⏹ Perintah Dashboard: Membatalkan/Menghentikan Android Auto -> Kembali ke EV Dashboard...")
+                    aaLaunchJob?.cancel()
+                    aaLaunchJob = null
                     serviceScope.launch(Dispatchers.Main) {
                         startDashboardProjection(targetIp, videoPort, ctrlPort)
                     }
@@ -514,6 +517,7 @@ class ScreenCastService : Service() {
             }
             EvDashboardRenderer.DashboardMenuAction.CYCLE_ANTI_REDUP -> {
                 log("⚡ Perintah Dashboard: Boost Anti-Redup level $param diterapkan.")
+                AppConfig.saveViewportAndBoostSettings(applicationContext)
             }
             EvDashboardRenderer.DashboardMenuAction.TOGGLE_APP_MODE -> {
                 log("🔀 Perintah Dashboard: Mode aplikasi diubah ke ${AppConfig.appMode.name}.")
@@ -521,10 +525,12 @@ class ScreenCastService : Service() {
             }
             EvDashboardRenderer.DashboardMenuAction.CYCLE_STREAM_QUALITY -> {
                 log("📶 Perintah Dashboard: Kualitas stream diubah ke ${AppConfig.getQualityTitle(param)}.")
+                AppConfig.setStreamQualityLevel(applicationContext, param)
                 mediaEncoder?.requestKeyFrame()
             }
             EvDashboardRenderer.DashboardMenuAction.CYCLE_SAFE_MARGIN -> {
                 log("🌓 Perintah Dashboard: Margin aman HUD diubah ke ${param}px.")
+                AppConfig.saveViewportAndBoostSettings(applicationContext)
             }
             EvDashboardRenderer.DashboardMenuAction.RECONNECT_CLUSTER -> {
                 log("🔄 Perintah Dashboard: Mereset soket koneksi motor...")
@@ -532,6 +538,95 @@ class ScreenCastService : Service() {
                 controlChannelClient?.disconnect()
                 mediaEncoder?.requestKeyFrame()
             }
+        }
+    }
+
+    private fun launchAndroidAutoWithLiveLoading(targetIp: String, videoPort: Int, ctrlPort: Int) {
+        aaLaunchJob?.cancel()
+        val renderer = activeDashboardRenderer ?: evDashboardRenderer
+        renderer?.isAaLoading = true
+        renderer?.aaLoadingMessage = "Memeriksa Head Unit Server..."
+
+        val targetAaHost = if (AppConfig.appMode == AppConfig.AppMode.CLIENT) {
+            AppConfig.serverHostIp.ifBlank { "127.0.0.1" }
+        } else {
+            "127.0.0.1"
+        }
+
+        aaLaunchJob = serviceScope.launch(Dispatchers.IO) {
+            var serverReady = false
+            val maxAttempts = 10 // Probing hingga 5 detik
+            for (attempt in 1..maxAttempts) {
+                if (!isActive) break
+
+                val isListening = if (targetAaHost == "127.0.0.1") {
+                    isDhuServerListening()
+                } else {
+                    isRemotePortOpen(targetAaHost, 5277, 500)
+                }
+
+                if (isListening) {
+                    serverReady = true
+                    break
+                }
+
+                withContext(Dispatchers.Main) {
+                    renderer?.aaLoadingMessage = "Menunggu Server Head Unit ($attempt/$maxAttempts)..."
+                }
+                delay(500)
+            }
+
+            if (!isActive) return@launch
+
+            if (!serverReady) {
+                log("⚠ Android Auto gagal: Server Head Unit ($targetAaHost:5277) belum aktif!")
+                withContext(Dispatchers.Main) {
+                    val errMsg = if (targetAaHost == "127.0.0.1") {
+                        "Server Head Unit belum aktif! Nyalakan di Setelan AA"
+                    } else {
+                        "Server Remote ($targetAaHost:5277) tidak merespon!"
+                    }
+                    renderer?.setAaLoadingFailed(errMsg)
+                }
+                return@launch
+            }
+
+            withContext(Dispatchers.Main) {
+                renderer?.aaLoadingMessage = "Server aktif! Menghubungkan video..."
+                startAndroidAutoProjection(targetIp, videoPort, ctrlPort)
+            }
+        }
+    }
+
+    private fun isDhuServerListening(): Boolean {
+        return try {
+            java.net.ServerSocket().use { ss ->
+                ss.reuseAddress = false
+                ss.bind(
+                    java.net.InetSocketAddress(
+                        java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
+                        AaHeadlessReceiver.AA_PORT_LOCAL
+                    ),
+                    1
+                )
+            }
+            false
+        } catch (e: java.net.BindException) {
+            val msg = e.message.orEmpty()
+            msg.contains("EADDRINUSE", ignoreCase = true) || msg.contains("in use", ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isRemotePortOpen(host: String, port: Int, timeoutMs: Int): Boolean {
+        return try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+                true
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -854,6 +949,8 @@ class ScreenCastService : Service() {
     }
 
     private fun stopPipelineOnly() {
+        aaLaunchJob?.cancel()
+        aaLaunchJob = null
         aaWatchdogJob?.cancel()
         aaWatchdogJob = null
         aaReceiver?.stop()

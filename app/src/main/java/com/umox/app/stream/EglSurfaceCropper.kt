@@ -277,7 +277,7 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
             cropY,
             OmowayViewportConfig.outputWidth,
             OmowayViewportConfig.outputHeight,
-            useSafeMargins = if (isDashboardMode) false else OmowayViewportConfig.useClusterSafeMargins,
+            useSafeMargins = OmowayViewportConfig.useClusterSafeMargins,
             isDashboardMode = isDashboardMode
         )
         EGLExt.eglPresentationTimeANDROID(eglDisplay, encoderEglSurface, presentationTimeNs)
@@ -349,7 +349,7 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
                     cropY,
                     w,
                     h,
-                    useSafeMargins = if (isDashboardMode) false else OmowayViewportConfig.useClusterSafeMargins,
+                    useSafeMargins = OmowayViewportConfig.useClusterSafeMargins,
                     isDashboardMode = isDashboardMode
                 )
                 if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) {
@@ -400,7 +400,7 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(glProgram, "transform"), 1, false, transformMatrix, 0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(glProgram, "crop"), cropX, cropY)
 
-        val boostActive = !isDashboardMode && OmowayViewportConfig.colorBoostEnabled
+        val boostActive = OmowayViewportConfig.colorBoostEnabled
         val brightness = if (boostActive) OmowayViewportConfig.boostBrightness else 0.0f
         val contrast = if (boostActive) OmowayViewportConfig.boostContrast else 1.0f
         val gamma = if (boostActive) OmowayViewportConfig.boostGamma else 1.0f

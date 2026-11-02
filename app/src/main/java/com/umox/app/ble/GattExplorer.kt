@@ -43,6 +43,10 @@ class GattExplorer(
             val deviceAddress = gatt.device.address
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 onLog("✔ Terhubung ke BLE $deviceAddress (Status: $status)! Meminta MTU & Services...")
+                try {
+                    val devName = gatt.device.name?.takeIf { it.isNotBlank() } ?: "OMOWAY"
+                    com.umox.app.config.AppConfig.saveBleMac(context, deviceAddress, devName)
+                } catch (_: Exception) {}
                 // Request MTU 247
                 try {
                     gatt.requestMtu(247)

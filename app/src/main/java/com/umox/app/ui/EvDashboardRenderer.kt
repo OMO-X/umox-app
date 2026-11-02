@@ -38,17 +38,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * Menghadirkan antarmuka digital dashboard mobil listrik masa depan (EV 2026)
  * pada layar head unit / speedometer OMOWAY (960×360 @ 60 FPS H.264):
  *
- * 1. Rendering 1:1 Native 960×360 tanpa margin aman atau downscaling viewport,
- *    menggunakan font vektor tebal, tajam, dan kontras tinggi (Anti-Blur Chroma).
- * 2. Zona Kiri: Speedometer Digital Besar dengan integrasi Kecepatan GPS Asli (KM/H SPEED GPS),
+ * 1. Tipografi Vektor Tebal & Kontras Tinggi (Anti-Blur Chroma 4:2:0).
+ * 2. Zona Kiri: Speedometer Digital Besar dengan integrasi GPS Asli (KM/H SPEED GPS),
  *    EV Power Arc, dan Status READY.
- * 3. Zona Tengah: Telemetri Perangkat & Koneksi Asli (Model HP, Mode Sistem, Cluster 60 FPS, Jaringan).
- * 4. Zona Kanan: Command Deck 5 Tile Interaktif Ukuran Besar yang dapat dikontrol via 5-Tombol Joystick Stang:
- *    - Tile 0: Mulai / Stop Android Auto
- *    - Tile 1: Boost Anti-Redup (OFF, Soft, High, Ultra)
- *    - Tile 2: Mode Sistem (Standalone, Server, Client)
- *    - Tile 3: Kualitas Stream (1.5M s/d 16M Super HD)
- *    - Tile 4: Reset & Reconnect Soket Cluster
+ * 3. Zona Tengah: Telemetri Perangkat & Koneksi Asli (Model HP, Mode Sistem, Link 60 FPS, GPS).
+ * 4. Zona Kanan: Command Deck Carousel Mode SCROLL (3 Tile Terlihat sekaligus, Navigasi Joystick Stang,
+ *    Zero Overflow, Indikator ▲/▼ dan Scrollbar Neon).
  * 5. HUD Loading Modal saat memulai Android Auto dengan watchdog timeout otomatis kembali ke dashboard.
  */
 class EvDashboardRenderer(
@@ -69,14 +64,16 @@ class EvDashboardRenderer(
         const val WIDTH = 960f
         const val HEIGHT = 360f
 
+        const val TOTAL_MENU_ITEMS = 6
+
         const val COLOR_BG_TOP = 0xFF050811.toInt()
-        const val COLOR_BG_BOTTOM = 0xFF0B1220.toInt()
+        const val COLOR_BG_BOTTOM = 0xFF080F1D.toInt()
         const val COLOR_CYAN = 0xFF00E5FF.toInt()
         const val COLOR_CYAN_DIM = 0xFF006677.toInt()
         const val COLOR_EMERALD = 0xFF00E676.toInt()
         const val COLOR_AMBER = 0xFFFFB300.toInt()
         const val COLOR_PURPLE = 0xFFA855F7.toInt()
-        const val COLOR_CARD_BG = 0xD90A1124.toInt()
+        const val COLOR_CARD_BG = 0xEE091122.toInt()
         const val COLOR_CARD_BORDER = 0xFF1E2D4A.toInt()
         const val COLOR_TEXT_WHITE = 0xFFFFFFFF.toInt()
         const val COLOR_TEXT_SLATE = 0xFF94A3B8.toInt()
@@ -90,7 +87,7 @@ class EvDashboardRenderer(
     private val isRunning = AtomicBoolean(false)
     private var renderThread: Thread? = null
 
-    // Menu Selection State (0 s/d 4)
+    // Menu Selection State (0 s/d 5)
     val selectedIndex = AtomicInteger(0)
 
     // Android Auto Loading State
@@ -124,7 +121,7 @@ class EvDashboardRenderer(
     }
     private val cardBorderPaint = Paint(basePaintFlags).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.6f
+        strokeWidth = 1.8f
         color = COLOR_CARD_BORDER
     }
     private val cyanGlowPaint = Paint(basePaintFlags).apply {
@@ -134,34 +131,34 @@ class EvDashboardRenderer(
     }
     private val arcGaugePaint = Paint(basePaintFlags).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 12f
+        strokeWidth = 13f
         strokeCap = Paint.Cap.ROUND
     }
     private val textBrandPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textSize = 14f
         color = COLOR_CYAN
     }
     private val textHeaderPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 13f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = 13.5f
         color = COLOR_CYAN
     }
     private val textSpeedPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 86f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = 92f
         color = COLOR_TEXT_WHITE
         textAlign = Paint.Align.CENTER
     }
     private val textSpeedUnitPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 16f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = 17f
         color = COLOR_CYAN
         textAlign = Paint.Align.CENTER
     }
     private val textSpeedGpsPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 11.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = 12f
         color = COLOR_EMERALD
         textAlign = Paint.Align.CENTER
     }
@@ -170,8 +167,8 @@ class EvDashboardRenderer(
         color = COLOR_TEXT_SLATE
     }
     private val textBoldPaint = Paint(basePaintFlags).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 13.5f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = 14f
         color = COLOR_TEXT_WHITE
     }
     private val tileCursorPaint = Paint(basePaintFlags).apply {
@@ -182,6 +179,18 @@ class EvDashboardRenderer(
         style = Paint.Style.STROKE
         strokeWidth = 2.5f
         color = COLOR_CYAN
+    }
+    private val scrollbarPaint = Paint(basePaintFlags).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        strokeCap = Paint.Cap.ROUND
+        color = COLOR_CYAN
+    }
+    private val scrollbarTrackPaint = Paint(basePaintFlags).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        strokeCap = Paint.Cap.ROUND
+        color = 0xFF1E2D4A.toInt()
     }
 
     private val tempRect = RectF()
@@ -288,7 +297,7 @@ class EvDashboardRenderer(
                         }
                     }
                 } catch (_: Exception) {
-                    // Surface sedang transisi atau di-release
+                    // Surface transisi
                 }
 
                 val elapsed = SystemClock.elapsedRealtime() - startMs
@@ -317,7 +326,7 @@ class EvDashboardRenderer(
     }
 
     // =========================================================================
-    // NAVIGASI 5-TOMBOL JOYSTICK / ROTARY STANG MOTOR
+    // NAVIGASI 5-TOMBOL JOYSTICK / ROTARY STANG MOTOR (MODE SCROLL CAROUSEL)
     // =========================================================================
 
     fun onJoystickUp() {
@@ -326,7 +335,7 @@ class EvDashboardRenderer(
             return
         }
         val curr = selectedIndex.get()
-        val next = (curr - 1 + 5) % 5
+        val next = (curr - 1 + TOTAL_MENU_ITEMS) % TOTAL_MENU_ITEMS
         selectedIndex.set(next)
     }
 
@@ -336,7 +345,7 @@ class EvDashboardRenderer(
             return
         }
         val curr = selectedIndex.get()
-        val next = (curr + 1) % 5
+        val next = (curr + 1) % TOTAL_MENU_ITEMS
         selectedIndex.set(next)
     }
 
@@ -374,7 +383,7 @@ class EvDashboardRenderer(
         when (index) {
             0 -> triggerSelectedAction(0)
             1 -> {
-                // Cycle Boost Anti-Redup: 0 (OFF), 1 (Soft), 2 (High), 3 (Ultra)
+                // Boost Anti-Redup: 0 (OFF), 1 (Soft), 2 (High), 3 (Ultra)
                 val currentLevel = getCurrentBoostLevel()
                 val nextLevel = (currentLevel + delta + 4) % 4
                 applyBoostLevel(nextLevel)
@@ -382,7 +391,7 @@ class EvDashboardRenderer(
                 onActionTriggered(DashboardMenuAction.CYCLE_ANTI_REDUP, nextLevel)
             }
             2 -> {
-                // Toggle Mode Sistem: STANDALONE <-> SERVER <-> CLIENT
+                // Mode Sistem: STANDALONE <-> SERVER <-> CLIENT
                 val modes = AppConfig.AppMode.values()
                 val currentIdx = modes.indexOf(AppConfig.appMode)
                 val nextIdx = (currentIdx + delta + modes.size) % modes.size
@@ -391,14 +400,29 @@ class EvDashboardRenderer(
                 onActionTriggered(DashboardMenuAction.TOGGLE_APP_MODE, nextIdx)
             }
             3 -> {
-                // Cycle Kualitas Stream: 1 s/d 5
+                // Kualitas Stream: 1 s/d 5
                 val curr = AppConfig.streamQualityLevel
                 val next = ((curr - 1 + delta + 5) % 5) + 1
                 AppConfig.setStreamQualityLevel(context, next)
                 showFeedback("📶 Kualitas: ${AppConfig.getQualityTitle(next)}")
                 onActionTriggered(DashboardMenuAction.CYCLE_STREAM_QUALITY, next)
             }
-            4 -> triggerSelectedAction(4)
+            4 -> {
+                // Margin Aman HUD: 0px, 60px, 120px, 160px
+                val currentMargin = OmowayViewportConfig.marginRight
+                val margins = intArrayOf(0, 60, 120, 160)
+                var idx = margins.indexOf(currentMargin)
+                if (idx < 0) idx = 2
+                val nextIdx = (idx + delta + margins.size) % margins.size
+                val nextMargin = margins[nextIdx]
+                OmowayViewportConfig.marginRight = nextMargin
+                OmowayViewportConfig.useClusterSafeMargins = nextMargin > 0
+                AppConfig.saveViewportAndBoostSettings(context)
+                val statusStr = if (nextMargin == 0) "OFF (Full 960x360)" else "${nextMargin}px"
+                showFeedback("🌓 Margin HUD: $statusStr")
+                onActionTriggered(DashboardMenuAction.CYCLE_SAFE_MARGIN, nextMargin)
+            }
+            5 -> triggerSelectedAction(5)
         }
     }
 
@@ -411,7 +435,7 @@ class EvDashboardRenderer(
                     onActionTriggered(DashboardMenuAction.TOGGLE_ANDROID_AUTO, 0)
                 } else {
                     isAaLoading = true
-                    aaLoadingMessage = "MEMULAI ANDROID AUTO..."
+                    aaLoadingMessage = "Menghubungkan ke Server Head Unit (5277)..."
                     aaLoadingStartTimeMs = SystemClock.elapsedRealtime()
                     showFeedback("🚀 Menghubungkan ke Server Android Auto (5277)...")
                     onActionTriggered(DashboardMenuAction.TOGGLE_ANDROID_AUTO, 1)
@@ -420,7 +444,8 @@ class EvDashboardRenderer(
             1 -> adjustValue(1, 1)
             2 -> adjustValue(2, 1)
             3 -> adjustValue(3, 1)
-            4 -> {
+            4 -> adjustValue(4, 1)
+            5 -> {
                 showFeedback("🔄 Mereset soket video 9528 & kontrol 9527...")
                 onActionTriggered(DashboardMenuAction.RECONNECT_CLUSTER, 1)
             }
@@ -497,7 +522,7 @@ class EvDashboardRenderer(
     private fun drawDashboard(canvas: Canvas) {
         val now = Date()
 
-        // 1. Background Gradient Ruang Angkasa Gelap
+        // 1. Background Solid Gelap Antariksa (Mencegah makroblok H.264)
         canvas.drawRect(0f, 0f, WIDTH, HEIGHT, bgPaint)
 
         // 2. Garis Grid Dinamis & Frame Cyberpunk
@@ -506,24 +531,24 @@ class EvDashboardRenderer(
         // 3. Status Bar Atas (Y: 0 s/d 36)
         drawTopStatusBar(canvas, now)
 
-        // 4. Zona Kiri: Speedometer & EV Power Arc (X: 18..294, Y: 44..326)
+        // 4. Zona Kiri: Speedometer & EV Power Arc (X: 18..296, Y: 44..326)
         drawLeftEvGauge(canvas)
 
-        // 5. Zona Tengah: Telemetri Perangkat & Konektivitas Asli (X: 308..622, Y: 44..326)
+        // 5. Zona Tengah: Telemetri Perangkat & Konektivitas Asli (X: 310..624, Y: 44..326)
         drawCenterTelemetryCard(canvas)
 
-        // 6. Zona Kanan: 5 Tile Interaktif Navigasi Joystick (X: 636..942, Y: 44..326)
-        drawRightCommandDeck(canvas)
+        // 6. Zona Kanan: Command Deck MODE SCROLL (X: 638..942, Y: 44..326)
+        drawRightScrollCommandDeck(canvas)
 
         // 7. Status Bar Bawah: Navigasi Joystick Stang & Port Status (Y: 334 s/d 360)
         drawBottomLegend(canvas)
 
-        // 8. Dialog Modal Loading Android Auto (Jika sedang proses koneksi)
+        // 8. Dialog Modal Loading Android Auto (Menghubungkan ke port 5277 secara live tanpa black screen)
         if (isAaLoading) {
             drawAaLoadingModal(canvas)
         }
 
-        // 9. Overlay Banner Feedback Aksi (Jika baru saja ditekan)
+        // 9. Overlay Banner Feedback Aksi
         if (!isAaLoading && SystemClock.elapsedRealtime() < feedbackUntilMs && feedbackMessage.isNotBlank()) {
             drawFeedbackToast(canvas, feedbackMessage)
         }
@@ -543,7 +568,6 @@ class EvDashboardRenderer(
     }
 
     private fun drawTopStatusBar(canvas: Canvas, now: Date) {
-        // Logo / Title Brand
         textBrandPaint.textSize = 14f
         textBrandPaint.color = COLOR_CYAN
         canvas.drawText("UMOX // HYPER-COCKPIT 2026", 24f, 26f, textBrandPaint)
@@ -555,11 +579,11 @@ class EvDashboardRenderer(
             "◌ OMOWAY WAITING (5GHz 80MHz)"
         }
         textRegularPaint.textSize = 12.5f
-        textRegularPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textRegularPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textRegularPaint.color = if (ScreenCastService.isBikeProjecting) COLOR_EMERALD else COLOR_AMBER
         canvas.drawText(wifiText, 320f, 26f, textRegularPaint)
 
-        // Jam & Tanggal Real-time
+        // Jam Real-time
         val timeStr = timeFormat.format(now)
         textBoldPaint.textSize = 16f
         textBoldPaint.color = COLOR_TEXT_WHITE
@@ -578,7 +602,6 @@ class EvDashboardRenderer(
         val right = 296f
         val bottom = 326f
 
-        // Frame Kartu Kaca
         tempRect.set(left, top, right, bottom)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardPaint)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardBorderPaint)
@@ -587,26 +610,26 @@ class EvDashboardRenderer(
         val cy = top + 116f
         val radius = 82f
 
-        // Outer Track Arc (Lingkaran meter daya)
-        arcGaugePaint.strokeWidth = 10f
+        // Outer Track Arc
+        arcGaugePaint.strokeWidth = 11f
         arcGaugePaint.color = 0x2E1E2D4A.toInt()
         tempRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         canvas.drawArc(tempRect, 135f, 270f, false, arcGaugePaint)
 
-        // Active Segment Power Arc (Gradien Cyan -> Emerald)
+        // Active Segment Power Arc
         val speedFactor = (currentGpsSpeedKmh / 120f).coerceIn(0.05f, 1.0f)
         val sweepAngle = 270f * speedFactor
         arcGaugePaint.color = COLOR_CYAN
         canvas.drawArc(tempRect, 135f, sweepAngle, false, arcGaugePaint)
 
-        // Kecepatan Digital Besar
-        canvas.drawText(currentGpsSpeedKmh.toString(), cx, cy + 24f, textSpeedPaint)
+        // Angka Kecepatan Digital Besar
+        canvas.drawText(currentGpsSpeedKmh.toString(), cx, cy + 26f, textSpeedPaint)
 
         // Satuan Kecepatan
-        canvas.drawText("KM / H", cx, cy + 48f, textSpeedUnitPaint)
+        canvas.drawText("KM / H", cx, cy + 50f, textSpeedUnitPaint)
 
-        // Keterangan Speed GPS (Jelas & Terlihat!)
-        canvas.drawText("🛰 SPEED GPS", cx, cy + 66f, textSpeedGpsPaint)
+        // Keterangan Speed GPS Asli
+        canvas.drawText("🛰 SPEED GPS", cx, cy + 68f, textSpeedGpsPaint)
 
         // Status Badge: [ READY ]
         val badgeW = 90f
@@ -637,13 +660,12 @@ class EvDashboardRenderer(
         val right = 624f
         val bottom = 326f
 
-        // Frame Kartu Kaca
         tempRect.set(left, top, right, bottom)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardPaint)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardBorderPaint)
 
         // Header
-        textHeaderPaint.textSize = 13f
+        textHeaderPaint.textSize = 13.5f
         textHeaderPaint.color = COLOR_CYAN
         canvas.drawText("DEVICE & LINK TELEMETRY", left + 18f, top + 26f, textHeaderPaint)
 
@@ -651,12 +673,12 @@ class EvDashboardRenderer(
         linePaint.strokeWidth = 1.2f
         canvas.drawLine(left + 18f, top + 36f, right - 18f, top + 36f, linePaint)
 
-        // 1. Model Perangkat HP yang Terhubung
+        // 1. Model HP
         var yPos = top + 64f
         val devName = "${Build.MANUFACTURER.uppercase()} ${Build.MODEL}"
-        drawTelemetryBlock(canvas, left + 18f, right - 18f, yPos, "DEVICE", devName, COLOR_TEXT_WHITE)
+        drawTelemetryBlock(canvas, left + 18f, yPos, "DEVICE", devName, COLOR_TEXT_WHITE)
 
-        // 2. Mode Operasional Sistem
+        // 2. Mode Sistem
         yPos += 46f
         val modeColor = when (AppConfig.appMode) {
             AppConfig.AppMode.STANDALONE -> COLOR_CYAN
@@ -668,9 +690,9 @@ class EvDashboardRenderer(
             AppConfig.AppMode.SERVER -> "SERVER HOST (USB/Hotspot)"
             AppConfig.AppMode.CLIENT -> "CLIENT RECEIVER (5GHz Remote)"
         }
-        drawTelemetryBlock(canvas, left + 18f, right - 18f, yPos, "MODE SISTEM", modeDesc, modeColor)
+        drawTelemetryBlock(canvas, left + 18f, yPos, "MODE SISTEM", modeDesc, modeColor)
 
-        // 3. Cluster OMOWAY Socket 9528 & Engine
+        // 3. Cluster OMOWAY Socket 9528
         yPos += 46f
         val clusterText = if (ScreenCastService.isBikeProjecting) {
             "CONNECTED (960×360 @ 60 FPS)"
@@ -678,51 +700,54 @@ class EvDashboardRenderer(
             "WAITING CONNECTION..."
         }
         val clusterColor = if (ScreenCastService.isBikeProjecting) COLOR_EMERALD else COLOR_AMBER
-        drawTelemetryBlock(canvas, left + 18f, right - 18f, yPos, "HEAD UNIT LINK", clusterText, clusterColor)
+        drawTelemetryBlock(canvas, left + 18f, yPos, "HEAD UNIT LINK", clusterText, clusterColor)
 
-        // 4. Resolusi & Bitrate Pipeline
+        // 4. Bitrate & Stream
         yPos += 46f
-        val streamInfo = "${AppConfig.getQualityTitle()} • KeyInt=6 • CBR"
-        drawTelemetryBlock(canvas, left + 18f, right - 18f, yPos, "STREAM BITRATE", streamInfo, COLOR_TEXT_WHITE)
+        val streamInfo = "${AppConfig.getQualityTitle()} • CBR"
+        drawTelemetryBlock(canvas, left + 18f, yPos, "STREAM BITRATE", streamInfo, COLOR_TEXT_WHITE)
 
-        // 5. GPS & Jaringan Status
+        // 5. GPS & Status
         yPos += 46f
         val netInfo = "64KB TCP • GPS ACTIVE (${currentGpsSpeedKmh} KM/H)"
-        drawTelemetryBlock(canvas, left + 18f, right - 18f, yPos, "NETWORK & GPS", netInfo, COLOR_CYAN)
+        drawTelemetryBlock(canvas, left + 18f, yPos, "NETWORK & GPS", netInfo, COLOR_CYAN)
     }
 
     private fun drawTelemetryBlock(
         canvas: Canvas,
         xStart: Float,
-        xEnd: Float,
         y: Float,
         label: String,
         value: String,
         valColor: Int = COLOR_TEXT_WHITE
     ) {
         textRegularPaint.textSize = 11.5f
-        textRegularPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        textRegularPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         textRegularPaint.color = COLOR_TEXT_MUTED
         canvas.drawText(label, xStart, y, textRegularPaint)
 
-        textBoldPaint.textSize = 13.5f
+        textBoldPaint.textSize = 14f
         textBoldPaint.color = valColor
         canvas.drawText(value, xStart, y + 18f, textBoldPaint)
     }
 
-    private fun drawRightCommandDeck(canvas: Canvas) {
+    // =========================================================================
+    // COMMAND DECK DALAM MODE SCROLL CAROUSEL (ZERO OVERFLOW!)
+    // =========================================================================
+
+    private fun drawRightScrollCommandDeck(canvas: Canvas) {
         val left = 638f
         val top = 44f
         val right = 942f
         val bottom = 326f
 
-        // Frame Kartu Kaca
+        // Frame Utama Kartu
         tempRect.set(left, top, right, bottom)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardPaint)
         canvas.drawRoundRect(tempRect, 12f, 12f, cardBorderPaint)
 
         // Header Deck
-        textHeaderPaint.textSize = 13f
+        textHeaderPaint.textSize = 13.5f
         textHeaderPaint.color = COLOR_CYAN
         canvas.drawText("COMMAND TILES // JOYSTICK", left + 18f, top + 26f, textHeaderPaint)
 
@@ -730,17 +755,59 @@ class EvDashboardRenderer(
         linePaint.strokeWidth = 1.2f
         canvas.drawLine(left + 18f, top + 36f, right - 18f, top + 36f, linePaint)
 
-        val selected = selectedIndex.get()
-        val itemHeight = 44f
-        val startY = top + 46f
-        val spacing = 8f
+        val totalItems = TOTAL_MENU_ITEMS
+        val visibleCount = 3
+        val sel = selectedIndex.get()
 
-        for (i in 0..4) {
-            val itemTop = startY + (i * (itemHeight + spacing))
-            val itemBottom = itemTop + itemHeight
-            val isCurrentSelected = (i == selected)
+        // Perhitungan Jendela Scroll: Menjaga item yang dipilih selalu di tengah frame
+        val firstVisible = when {
+            sel <= 1 -> 0
+            sel >= totalItems - 2 -> totalItems - visibleCount
+            else -> sel - 1
+        }
 
-            tempRect.set(left + 12f, itemTop, right - 12f, itemBottom)
+        val tileHeight = 56f
+        val tileSpacing = 10f
+        val totalTilesHeight = (visibleCount * tileHeight) + ((visibleCount - 1) * tileSpacing)
+        val tilesStartY = top + 52f
+
+        // Indikator Panah Scroll ▲ Atas
+        val arrowX = (left + right - 20f) / 2f
+        textBoldPaint.textSize = 11.5f
+        textBoldPaint.color = if (firstVisible > 0) COLOR_CYAN else 0x3364748B.toInt()
+        val upText = "▲ SCROLL ATAS ▲"
+        val upW = textBoldPaint.measureText(upText)
+        canvas.drawText(upText, arrowX - upW / 2f, tilesStartY - 6f, textBoldPaint)
+
+        // Indikator Panah Scroll ▼ Bawah
+        textBoldPaint.color = if (firstVisible + visibleCount < totalItems) COLOR_CYAN else 0x3364748B.toInt()
+        val downText = "▼ SCROLL BAWAH ▼"
+        val downW = textBoldPaint.measureText(downText)
+        canvas.drawText(downText, arrowX - downW / 2f, tilesStartY + totalTilesHeight + 16f, textBoldPaint)
+
+        // Track & Thumb Scrollbar Neon di Sisi Kanan
+        val scrollbarX = right - 14f
+        val trackTop = tilesStartY
+        val trackBottom = tilesStartY + totalTilesHeight
+        canvas.drawLine(scrollbarX, trackTop, scrollbarX, trackBottom, scrollbarTrackPaint)
+
+        val thumbH = totalTilesHeight * (visibleCount.toFloat() / totalItems.toFloat())
+        val thumbProgress = (sel.toFloat() / (totalItems - 1).toFloat()).coerceIn(0f, 1f)
+        val thumbTop = trackTop + (totalTilesHeight - thumbH) * thumbProgress
+        canvas.drawLine(scrollbarX, thumbTop, scrollbarX, thumbTop + thumbH, scrollbarPaint)
+
+        // Clip Canvas agar Tile 100% Tidak Melebihi Frame Kartu
+        canvas.save()
+        tempRect.set(left + 8f, top + 42f, right - 22f, bottom - 10f)
+        canvas.clipRect(tempRect)
+
+        for (k in 0 until visibleCount) {
+            val itemIdx = firstVisible + k
+            val itemTop = tilesStartY + (k * (tileHeight + tileSpacing))
+            val itemBottom = itemTop + tileHeight
+            val isCurrentSelected = (itemIdx == sel)
+
+            tempRect.set(left + 12f, itemTop, right - 24f, itemBottom)
 
             if (isCurrentSelected) {
                 // Background Highlight Neon Terang
@@ -749,32 +816,34 @@ class EvDashboardRenderer(
 
                 // Indikator panah kiri ►
                 textBoldPaint.color = COLOR_CYAN
-                textBoldPaint.textSize = 14f
-                canvas.drawText("►", left + 20f, itemTop + 28f, textBoldPaint)
+                textBoldPaint.textSize = 15f
+                canvas.drawText("►", left + 20f, itemTop + 35f, textBoldPaint)
             } else {
-                cardPaint.color = 0x40111D33.toInt()
+                cardPaint.color = 0x550F1A30.toInt()
                 canvas.drawRoundRect(tempRect, 8f, 8f, cardPaint)
                 cardPaint.color = COLOR_CARD_BG
 
-                cardBorderPaint.color = 0x33283A5E.toInt()
+                cardBorderPaint.color = 0x44283A5E.toInt()
                 canvas.drawRoundRect(tempRect, 8f, 8f, cardBorderPaint)
                 cardBorderPaint.color = COLOR_CARD_BORDER
             }
 
             // Teks Judul & Nilai Menu
             val textX = left + (if (isCurrentSelected) 38f else 24f)
-            val (title, valueBadge, badgeColor) = getMenuItemData(i)
+            val (title, valueBadge, badgeColor) = getMenuItemData(itemIdx)
 
-            textBoldPaint.textSize = 13f
+            textBoldPaint.textSize = 14f
             textBoldPaint.color = if (isCurrentSelected) COLOR_TEXT_WHITE else COLOR_TEXT_SLATE
-            canvas.drawText(title, textX, itemTop + 28f, textBoldPaint)
+            canvas.drawText(title, textX, itemTop + 34f, textBoldPaint)
 
             // Badge Nilai di Kanan
-            textBoldPaint.textSize = 12.5f
+            textBoldPaint.textSize = 13.5f
             textBoldPaint.color = badgeColor
             val badgeWidth = textBoldPaint.measureText(valueBadge)
-            canvas.drawText(valueBadge, right - 22f - badgeWidth, itemTop + 28f, textBoldPaint)
+            canvas.drawText(valueBadge, right - 34f - badgeWidth, itemTop + 34f, textBoldPaint)
         }
+
+        canvas.restore()
     }
 
     private fun getMenuItemData(index: Int): Triple<String, String, Int> {
@@ -805,6 +874,11 @@ class EvDashboardRenderer(
                 COLOR_AMBER
             )
             4 -> Triple(
+                "MARGIN AMAN HUD",
+                if (OmowayViewportConfig.useClusterSafeMargins) "[ ${OmowayViewportConfig.marginRight}px ]" else "[ OFF ]",
+                COLOR_CYAN
+            )
+            5 -> Triple(
                 "RECONNECT SOKET",
                 "[ RESET ]",
                 COLOR_AMBER
@@ -815,7 +889,7 @@ class EvDashboardRenderer(
 
     private fun drawBottomLegend(canvas: Canvas) {
         textRegularPaint.textSize = 11.5f
-        textRegularPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textRegularPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textRegularPaint.color = COLOR_TEXT_MUTED
         canvas.drawText("JOYSTICK: [▲▼] PILIH    [◄►] UBAH NILAI    [ENTER] EKSEKUSI", 24f, HEIGHT - 12f, textRegularPaint)
 
@@ -825,20 +899,20 @@ class EvDashboardRenderer(
     }
 
     private fun drawAaLoadingModal(canvas: Canvas) {
-        // Overlay Semi-Transparan Gelap
+        // Overlay Semi-Transparan Gelap di atas seluruh dashboard
         cardPaint.color = 0xDD050811.toInt()
         tempRect.set(0f, 0f, WIDTH, HEIGHT)
         canvas.drawRect(tempRect, cardPaint)
         cardPaint.color = COLOR_CARD_BG
 
         // Kotak Dialog Tengah
-        val boxW = 540f
-        val boxH = 190f
+        val boxW = 560f
+        val boxH = 196f
         val boxX = (WIDTH - boxW) / 2f
         val boxY = (HEIGHT - boxH) / 2f
         tempRect.set(boxX, boxY, boxX + boxW, boxY + boxH)
 
-        cardPaint.color = 0xF20F1B33.toInt()
+        cardPaint.color = 0xF20D1830.toInt()
         canvas.drawRoundRect(tempRect, 16f, 16f, cardPaint)
         cardPaint.color = COLOR_CARD_BG
 
@@ -847,10 +921,10 @@ class EvDashboardRenderer(
         canvas.drawRoundRect(tempRect, 16f, 16f, cyanGlowPaint)
 
         // Pulsing Ring Animation
-        val pulse = ((SystemClock.elapsedRealtime() / 15) % 360).toFloat()
+        val pulse = ((SystemClock.elapsedRealtime() / 12) % 360).toFloat()
         val spinnerRadius = 26f
         val spinnerCx = WIDTH / 2f
-        val spinnerCy = boxY + 50f
+        val spinnerCy = boxY + 52f
         tempRect.set(spinnerCx - spinnerRadius, spinnerCy - spinnerRadius, spinnerCx + spinnerRadius, spinnerCy + spinnerRadius)
 
         arcGaugePaint.strokeWidth = 4.5f
@@ -861,28 +935,28 @@ class EvDashboardRenderer(
         canvas.drawArc(tempRect, pulse, 110f, false, arcGaugePaint)
 
         // Teks Judul Loading
-        textBoldPaint.textSize = 17f
+        textBoldPaint.textSize = 17.5f
         textBoldPaint.color = COLOR_TEXT_WHITE
         val titleText = "MEMULAI ANDROID AUTO..."
         val titleW = textBoldPaint.measureText(titleText)
-        canvas.drawText(titleText, (WIDTH - titleW) / 2f, boxY + 110f, textBoldPaint)
+        canvas.drawText(titleText, (WIDTH - titleW) / 2f, boxY + 114f, textBoldPaint)
 
         // Subteks Server Status
-        textRegularPaint.textSize = 13f
+        textRegularPaint.textSize = 13.5f
         textRegularPaint.color = COLOR_TEXT_SLATE
         val subW = textRegularPaint.measureText(aaLoadingMessage)
-        canvas.drawText(aaLoadingMessage, (WIDTH - subW) / 2f, boxY + 138f, textRegularPaint)
+        canvas.drawText(aaLoadingMessage, (WIDTH - subW) / 2f, boxY + 142f, textRegularPaint)
 
         // Petunjuk Pembatalan
-        textRegularPaint.textSize = 11f
+        textRegularPaint.textSize = 11.5f
         textRegularPaint.color = COLOR_TEXT_MUTED
-        val cancelHint = "[ Tekan Joystick Apa Saja untuk Batalkan ]"
+        val cancelHint = "[ Tekan Tombol Joystick Stang untuk Batalkan ]"
         val cancelW = textRegularPaint.measureText(cancelHint)
-        canvas.drawText(cancelHint, (WIDTH - cancelW) / 2f, boxY + 168f, textRegularPaint)
+        canvas.drawText(cancelHint, (WIDTH - cancelW) / 2f, boxY + 172f, textRegularPaint)
     }
 
     private fun drawFeedbackToast(canvas: Canvas, message: String) {
-        textBoldPaint.textSize = 13.5f
+        textBoldPaint.textSize = 14f
         val textWidth = textBoldPaint.measureText(message)
         val toastW = textWidth + 48f
         val toastH = 36f
