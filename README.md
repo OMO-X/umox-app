@@ -82,10 +82,12 @@ Sesuaikan bitrate transmisi video ke speedometer sesuai kebutuhan:
 
 ---
 
-### 7. 📺 Fitur Casting Layar & Roadmap YouTube Cast
-* **Screen Mirroring (Screencast):** Memproyeksikan seluruh layar ponsel ke speedometer motor secara instan dengan latency rendah.
-* **Test Video Baseline:** Uji coba jalur transmisi Port 9528 menggunakan video H.264 internal untuk memastikan koneksi cluster normal.
-* **Roadmap YouTube Cast (DIAL & Kode TV):** Mendukung pemutaran video YouTube langsung ke speedometer motor (tanpa screencast) via tombol Cast resmi atau menu Bagikan (Share).
+### 7. 📺 YouTube Cast Leanback, DhanyTV IPTV, Split Google Maps & Mic Intercom Bluetooth
+* **YouTube Cast Leanback & DIAL Server:** Putar video YouTube di layar motor secara background (`YouTubeBackgroundHost`) dan kontrol langsung dari aplikasi YouTube resmi di HP melalui DIAL Cast, Kode TV Lounge, atau menu Bagikan (*Share*), lengkap dengan auto-skip iklan.
+* **Integrasi DhanyTV IPTV + EPG:** Tonton ribuan channel TV (`HLS`, `DASH`, & `ClearKey DRM`) berbasis Media3 ExoPlayer dengan panduan program EPG dan filter kategori/favorit.
+* **Dual-Stream Split-Screen & PiP bersama Google Maps + Live Tuner (`🎛`):** Jalankan Google Maps berdampingan dengan YouTube atau DhanyTV IPTV tanpa memutus sesi Android Auto, lengkap dengan slider live non-dimming (`SplitTunerDialog`) untuk mengatur rasio Maps:Video (`25%–65%`), menggeser framing Maps kiri↔kanan, serta menukar posisi layout instan.
+* **Voice Command via Intercom Bluetooth Helm (`CH_MIC`):** Mikrofon Android Auto (`AaMicrophoneManager`) mendukung perutean Android 14 BT SCO dalam `MODE_NORMAL` agar perintah suara Google Assistant berjalan lancar lewat intercom helm maupun mic internal HP.
+* **Optimalisasi Anti-Overheat & UI Luxury Grand Tourer:** Tema *Obsidian & Champagne Gold*, mode **Eco 30 FPS**, adaptive idle 8 FPS, R8 minification, saklar hemat daya **Preview: ON/OFF**, serta **Fullscreen & Pinch-to-Zoom Preview**.
 
 ---
 
