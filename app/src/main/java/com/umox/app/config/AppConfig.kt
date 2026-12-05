@@ -25,6 +25,11 @@ object AppConfig {
     private const val KEY_HOTSPOT_PASS = "pref_hotspot_pass"
     private const val KEY_PRIMARY_PHONE_BT_MAC = "pref_primary_phone_bt_mac"
     private const val KEY_PRIMARY_PHONE_BT_NAME = "pref_primary_phone_bt_name"
+    private const val KEY_ECO_ANTI_OVERHEAT = "pref_eco_anti_overheat"
+    private const val KEY_MIC_PREFER_BT = "pref_mic_prefer_bt"
+    private const val KEY_IPTV_FULL_PLAYLIST = "pref_iptv_full_playlist"
+    private const val KEY_IPTV_FAVORITES = "pref_iptv_favorites"
+    private const val KEY_PHONE_PREVIEW_ENABLED = "pref_phone_preview_enabled"
 
     enum class AppMode {
         STANDALONE,
@@ -81,54 +86,86 @@ object AppConfig {
     var joystickAsDpad: Boolean = true
 
     /**
-     * Level Kualitas Streaming ke Speedometer OMOWAY (1 - 5)
-     * 1: Anti-Lag / Ringan (1.5 Mbps, 30 FPS - Latensi Terendah / Sinyal Lemah)
-     * 2: Hemat & Responsif (3.5 Mbps, 45 FPS)
-     * 3: HD Seimbang (7.0 Mbps, 60 FPS - Rekomendasi Standard)
-     * 4: Full HD Tajam (11.0 Mbps, 60 FPS - Teks & Peta Sangat Jelas)
-     * 5: Super HD Ultra / Maksimum (16.0 Mbps, 60 FPS - Detail Maksimum Tanpa Kompresi)
+     * Mode Eco Anti-Overheat (khusus HP compact / Samsung S22):
+     * - Menegosiasikan 30 FPS dari Android Auto saat currentFps <= 30
+     * - Memperpanjang interval KeyFrame ke 45 frame
+     * - Menurunkan frame repeater ke 8 FPS saat layar statis
      */
-    var streamQualityLevel: Int = 4
+    @Volatile
+    var ecoAntiOverheatMode: Boolean = true
+
+    /**
+     * Prioritaskan mikrofon Intercom Bluetooth / Headset BT untuk Voice Command Android Auto.
+     */
+    @Volatile
+    var micPreferBluetooth: Boolean = true
+
+    /**
+     * Pilihan playlist DhanyTV IPTV (true = Full HLS+DASH/DRM, false = OTT HLS Non-DRM).
+     */
+    @Volatile
+    var iptvUseFullPlaylist: Boolean = true
+
+    /**
+     * Daftar URL channel IPTV favorit pengguna.
+     */
+    val iptvFavoriteUrls: MutableSet<String> = LinkedHashSet()
+
+    /**
+     * Apakah Live Preview di layar HP aktif (matikan untuk hemat baterai & suhu saat HP di saku).
+     */
+    @Volatile
+    var phonePreviewEnabled: Boolean = true
+
+    /**
+     * Level Kualitas Streaming ke Speedometer OMOWAY (1 - 5)
+     * 1: Ultra Eco / Anti-Panas (1.5 Mbps, 30 FPS)
+     * 2: Eco Optimal [Default] (3.5 Mbps, 30 FPS)
+     * 3: Seimbang (6.0 Mbps, 45 FPS)
+     * 4: HD Halus (9.0 Mbps, 60 FPS)
+     * 5: Super HD (14.0 Mbps, 60 FPS)
+     */
+    var streamQualityLevel: Int = 2
 
     val currentBitrate: Int
         get() = when (streamQualityLevel) {
             1 -> 1_500_000
             2 -> 3_500_000
-            3 -> 7_000_000
-            4 -> 11_000_000
-            5 -> 16_000_000
-            else -> 7_000_000
+            3 -> 6_000_000
+            4 -> 9_000_000
+            5 -> 14_000_000
+            else -> 3_500_000
         }
 
     val currentFps: Int
         get() = when (streamQualityLevel) {
             1 -> 30
-            2 -> 45
-            3 -> 60
+            2 -> 30
+            3 -> 45
             4 -> 60
             5 -> 60
-            else -> 60
+            else -> 30
         }
 
     fun getQualityTitle(level: Int = streamQualityLevel): String {
         return when (level) {
-            1 -> "Lv 1: Anti-Lag (1.5M / 30fps)"
-            2 -> "Lv 2: Hemat (3.5M / 45fps)"
-            3 -> "Lv 3: HD Seimbang (7M / 60fps)"
-            4 -> "Lv 4: Full HD (11M / 60fps)"
-            5 -> "Lv 5: Super HD (16M / 60fps)"
-            else -> "Lv 3: HD Seimbang (7M / 60fps)"
+            1 -> "Lv 1: Ultra Eco (1.5M / 30fps)"
+            2 -> "Lv 2: Eco Optimal (3.5M / 30fps)"
+            3 -> "Lv 3: Seimbang (6.0M / 45fps)"
+            4 -> "Lv 4: HD Halus (9.0M / 60fps)"
+            5 -> "Lv 5: Super HD (14M / 60fps)"
+            else -> "Lv 2: Eco Optimal (3.5M / 30fps)"
         }
     }
 
     fun getQualityDescription(level: Int = streamQualityLevel): String {
         return when (level) {
-            1 -> "Level 1: Ultra Ringan / Anti-Lag (1.5 Mbps, 30 FPS)\nPrioritas kelancaran mutlak & latensi terendah. Sangat cocok jika Wi-Fi speedometer motor drop/lemah."
-            2 -> "Level 2: Hemat & Responsif (3.5 Mbps, 45 FPS)\nStreaming ringan dan hemat daya baterai dengan pemakaian bandwidth efisien."
-            3 -> "Level 3: HD Seimbang (7.0 Mbps, 60 FPS) [Rekomendasi]\nKeseimbangan ideal antara ketajaman peta satelit dan kelancaran 60 FPS."
-            4 -> "Level 4: Full HD Tajam (11.0 Mbps, 60 FPS)\nDetail grafis, kontur jalan, dan teks nama jalan terlihat tajam."
-            5 -> "Level 5: Super HD Ultra / Maksimum (16.0 Mbps, 60 FPS)\nKualitas gambar tertinggi dengan data stream ultra padat (~2 MB/dtk). Membutuhkan sinyal Wi-Fi yang sangat stabil."
-            else -> "Level 3: HD Seimbang (7.0 Mbps, 60 FPS)"
+            1 -> "Level 1: Ultra Eco / Anti-Panas (1.5 Mbps, 30 FPS)\nBeban teringan & suhu paling dingin. Ideal untuk kemacetan siang hari atau sinyal lemah."
+            2 -> "Level 2: Eco Optimal (3.5 Mbps, 30 FPS) [Default Anti-Overheat]\nSangat tajam untuk peta 960×360 namun jauh lebih dingin di Samsung S22."
+            3 -> "Level 3: Seimbang (6.0 Mbps, 45 FPS)\nAnimasi navigasi lebih halus dengan konsumsi daya menengah."
+            4 -> "Level 4: HD Halus (9.0 Mbps, 60 FPS)\nAnimasi 60 FPS mulus dan teks sangat tajam."
+            5 -> "Level 5: Super HD (14.0 Mbps, 60 FPS)\nDetail visual maksimal (~1.75 MB/dtk). Disarankan menggunakan mode Dual-Phone / pendinginan baik."
+            else -> "Level 2: Eco Optimal (3.5 Mbps, 30 FPS)"
         }
     }
 
@@ -219,8 +256,66 @@ object AppConfig {
         OmowayViewportConfig.boostSaturation = sp.getFloat("pref_boost_saturation", 1.35f)
         OmowayViewportConfig.edgeSharpening = sp.getFloat("pref_edge_sharpening", 0.45f)
 
+        OmowayViewportConfig.splitMapsPercent = sp.getInt("pref_split_maps_percent", 38).coerceIn(25, 65)
+        OmowayViewportConfig.mapsCropWidthPx = sp.getInt("pref_maps_crop_width_px", 760).coerceIn(420, 1120)
+        OmowayViewportConfig.mapsCropPanFraction = sp.getFloat("pref_maps_crop_pan_frac", 0.62f).coerceIn(0f, 1f)
+
         joystickAsDpad = sp.getBoolean("pref_joystick_as_dpad", true)
-        streamQualityLevel = sp.getInt("pref_stream_quality_level", 4).coerceIn(1, 5)
+        streamQualityLevel = sp.getInt("pref_stream_quality_level", 2).coerceIn(1, 5)
+        ecoAntiOverheatMode = sp.getBoolean(KEY_ECO_ANTI_OVERHEAT, true)
+        micPreferBluetooth = sp.getBoolean(KEY_MIC_PREFER_BT, true)
+        iptvUseFullPlaylist = sp.getBoolean(KEY_IPTV_FULL_PLAYLIST, true)
+        val savedFavs = sp.getStringSet(KEY_IPTV_FAVORITES, emptySet()) ?: emptySet()
+        iptvFavoriteUrls.clear()
+        iptvFavoriteUrls.addAll(savedFavs)
+        phonePreviewEnabled = sp.getBoolean(KEY_PHONE_PREVIEW_ENABLED, true)
+    }
+
+    fun setPhonePreviewEnabled(context: Context, enabled: Boolean) {
+        phonePreviewEnabled = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PHONE_PREVIEW_ENABLED, enabled)
+            .apply()
+    }
+
+    fun setEcoAntiOverheatMode(context: Context, enabled: Boolean) {
+        ecoAntiOverheatMode = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ECO_ANTI_OVERHEAT, enabled)
+            .apply()
+    }
+
+    fun setMicPreferBluetooth(context: Context, enabled: Boolean) {
+        micPreferBluetooth = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_MIC_PREFER_BT, enabled)
+            .apply()
+    }
+
+    fun setIptvUseFullPlaylist(context: Context, full: Boolean) {
+        iptvUseFullPlaylist = full
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_IPTV_FULL_PLAYLIST, full)
+            .apply()
+    }
+
+    fun toggleIptvFavorite(context: Context, streamUrl: String): Boolean {
+        val added = if (iptvFavoriteUrls.contains(streamUrl)) {
+            iptvFavoriteUrls.remove(streamUrl)
+            false
+        } else {
+            iptvFavoriteUrls.add(streamUrl)
+            true
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_IPTV_FAVORITES, HashSet(iptvFavoriteUrls))
+            .apply()
+        return added
     }
 
     fun setStreamQualityLevel(context: Context, level: Int) {
@@ -236,6 +331,15 @@ object AppConfig {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("pref_joystick_as_dpad", enabled)
+            .apply()
+    }
+
+    fun saveSplitTunerSettings(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("pref_split_maps_percent", OmowayViewportConfig.splitMapsPercent)
+            .putInt("pref_maps_crop_width_px", OmowayViewportConfig.mapsCropWidthPx)
+            .putFloat("pref_maps_crop_pan_frac", OmowayViewportConfig.mapsCropPanFraction)
             .apply()
     }
 

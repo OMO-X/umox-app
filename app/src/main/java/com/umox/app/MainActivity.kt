@@ -44,12 +44,17 @@ import com.umox.app.ble.BleDeviceItem
 import com.umox.app.ble.BleSniffer
 import com.umox.app.ble.GattExplorer
 import com.umox.app.config.AppConfig
+import com.umox.app.media.iptv.IptvBrowserActivity
+import com.umox.app.media.youtube.YouTubeLeanbackActivity
 import com.umox.app.ui.EvDashboardRenderer
+import com.umox.app.ui.FullscreenPreviewActivity
+import com.umox.app.ui.SplitTunerDialog
 import com.umox.app.databinding.ActivityMainBinding
 import com.umox.app.discovery.UmoxPeerDiscovery
 import com.umox.app.stream.OmowayViewportConfig
 import com.umox.app.stream.ScreenCastService
 import com.umox.app.stream.SocketStreamer
+import com.umox.app.stream.SplitLayout
 import com.umox.app.stream.StreamMode
 import com.umox.app.usb.UsbAoaManager
 import com.umox.app.usb.UsbAoaTransport
@@ -176,7 +181,7 @@ class MainActivity : AppCompatActivity() {
         detectCompetingApp()
         isTickerRunning = true
         uiHandler.post(statusTicker)
-        if (binding.textureLivePreview.isAvailable) {
+        if (binding.textureLivePreview.isAvailable && AppConfig.phonePreviewEnabled) {
             binding.textureLivePreview.surfaceTexture?.let { st ->
                 OmowayViewportConfig.attachPreview(
                     st,
@@ -185,6 +190,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        syncPreviewPowerUi()
     }
 
     private fun detectCompetingApp() {
@@ -231,11 +237,15 @@ class MainActivity : AppCompatActivity() {
     private fun setupLivePreviewTexture() {
         binding.textureLivePreview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                OmowayViewportConfig.attachPreview(surfaceTexture, width, height)
+                if (AppConfig.phonePreviewEnabled) {
+                    OmowayViewportConfig.attachPreview(surfaceTexture, width, height)
+                }
             }
 
             override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                OmowayViewportConfig.attachPreview(surfaceTexture, width, height)
+                if (AppConfig.phonePreviewEnabled) {
+                    OmowayViewportConfig.attachPreview(surfaceTexture, width, height)
+                }
             }
 
             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
@@ -245,6 +255,7 @@ class MainActivity : AppCompatActivity() {
             override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {}
         }
 
+        var isMainAaTouchDown = false
         binding.textureLivePreview.setOnTouchListener { view, event ->
             val dashboard = ScreenCastService.activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
             if (ScreenCastService.currentMode == StreamMode.EV_DASHBOARD && dashboard != null && view.width > 0 && view.height > 0) {
@@ -255,7 +266,9 @@ class MainActivity : AppCompatActivity() {
                         val tileYStart = 0.12f
                         val tileYEnd = 0.90f
                         val tileFrac = ((normY - tileYStart) / (tileYEnd - tileYStart)).coerceIn(0f, 0.99f)
-                        val tileIndex = (tileFrac * 6f).toInt().coerceIn(0, 5)
+                        val tileIndex = (tileFrac * EvDashboardRenderer.TOTAL_MENU_ITEMS.toFloat())
+                            .toInt()
+                            .coerceIn(0, EvDashboardRenderer.TOTAL_MENU_ITEMS - 1)
                         if (dashboard.selectedIndex.get() == tileIndex) {
                             dashboard.onJoystickEnter()
                         } else {
@@ -276,17 +289,45 @@ class MainActivity : AppCompatActivity() {
 
                 val rawX = event.x / view.width.toFloat()
                 val rawY = event.y / view.height.toFloat()
-                val normX = ((rawX - leftFrac) / widthFrac).coerceIn(0f, 1f)
+                var normX = ((rawX - leftFrac) / widthFrac).coerceIn(0f, 1f)
                 val normY = ((rawY - topFrac) / heightFrac).coerceIn(0f, 1f)
+                if (OmowayViewportConfig.isSecondaryVideoActive) {
+                    when (OmowayViewportConfig.splitLayout) {
+                        SplitLayout.CINEMA_1_3_MAPS -> {
+                            val mapsFrac = OmowayViewportConfig.splitMapsFraction
+                            if (normX > mapsFrac + 0.005f && !isMainAaTouchDown) return@setOnTouchListener true
+                            val localX = (normX / mapsFrac).coerceIn(0f, 1f)
+                            normX = (
+                                (OmowayViewportConfig.mapsActiveLeftPx +
+                                    localX * OmowayViewportConfig.mapsActiveWidthPx) /
+                                    OmowayViewportConfig.aaActiveWidth.toFloat()
+                                ).coerceIn(0f, 1f)
+                        }
+                        SplitLayout.VIDEO_LEFT_2_3 -> {
+                            val mapsFrac = OmowayViewportConfig.splitMapsFraction
+                            val startFrac = 1f - mapsFrac
+                            if (normX < startFrac - 0.005f && !isMainAaTouchDown) return@setOnTouchListener true
+                            val localX = ((normX - startFrac) / mapsFrac).coerceIn(0f, 1f)
+                            normX = (
+                                (OmowayViewportConfig.mapsActiveLeftPx +
+                                    localX * OmowayViewportConfig.mapsActiveWidthPx) /
+                                    OmowayViewportConfig.aaActiveWidth.toFloat()
+                                ).coerceIn(0f, 1f)
+                        }
+                        else -> {}
+                    }
+                }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        isMainAaTouchDown = true
                         view.parent?.requestDisallowInterceptTouchEvent(true)
                         receiver.sendTouch(normX, normY, 0)
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        receiver.sendTouch(normX, normY, 2)
+                        if (isMainAaTouchDown) receiver.sendTouch(normX, normY, 2)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        isMainAaTouchDown = false
                         view.parent?.requestDisallowInterceptTouchEvent(false)
                         receiver.sendTouch(normX, normY, 1)
                     }
@@ -479,7 +520,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnToggleSafeMargins.text = if (marginOn) "✔ AKTIF" else "○ NONAKTIF"
         binding.btnToggleSafeMargins.setTextColor(
-            Color.parseColor(if (marginOn) "#00E676" else "#8B949E")
+            Color.parseColor(if (marginOn) "#34C77B" else "#9AA1AE")
         )
         binding.tvMarginSummary.text = if (marginOn) {
             "Aktif: Area ${cw}×${ch} (Kanan $mr, Bawah $mb, Atas $mt, Kiri $ml)"
@@ -500,7 +541,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnToggleColorBoost.text = if (boostOn) "☀️ AKTIF" else "○ STANDAR"
         binding.btnToggleColorBoost.setTextColor(
-            Color.parseColor(if (boostOn) "#00E676" else "#8B949E")
+            Color.parseColor(if (boostOn) "#34C77B" else "#9AA1AE")
         )
         binding.tvBoostSummary.text = if (boostOn) {
             "Aktif: Bayangan +$gammaLiftPct% · Terang +$brightPct% · Kontras $contrastPct% · Warna $satPct%"
@@ -551,11 +592,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnQualityPresetBalanced.setOnClickListener {
-            applyStreamQualityLevel(3, notifyUser = true)
+            applyStreamQualityLevel(2, notifyUser = true)
         }
 
         binding.btnQualityPresetUltra.setOnClickListener {
             applyStreamQualityLevel(5, notifyUser = true)
+        }
+
+        binding.btnToggleEcoMode.setOnClickListener {
+            val next = !AppConfig.ecoAntiOverheatMode
+            AppConfig.setEcoAntiOverheatMode(this, next)
+            syncStreamQualityUi()
+            ScreenCastService.requestImmediateKeyFrame()
+            appendLog(
+                if (next) "❄ Mode Eco Anti-Overheat S22 AKTIF (30 FPS AA, Keyframe cerdas, Idle 8 FPS)."
+                else "⚡ Mode Eco Anti-Overheat dinonaktifkan."
+            )
         }
     }
 
@@ -576,35 +628,39 @@ class MainActivity : AppCompatActivity() {
         binding.seekStreamQuality.progress = (level - 1).coerceIn(0, 4)
         isUpdatingSlidersProgrammatically = isUpdating
 
+        val ecoOn = AppConfig.ecoAntiOverheatMode
+        binding.btnToggleEcoMode.text = if (ecoOn) "❄ AKTIF" else "⚡ NONAKTIF"
+        binding.btnToggleEcoMode.setTextColor(Color.parseColor(if (ecoOn) "#34C77B" else "#E5A93C"))
+
         binding.tvStreamQualityBadge.text = when (level) {
-            1 -> "● LEVEL 1: ANTI-LAG (1.5M)"
-            2 -> "● LEVEL 2: HEMAT (3.5M)"
-            3 -> "● LEVEL 3: HD SEIMBANG (7M)"
-            4 -> "● LEVEL 4: FULL HD (11M)"
-            5 -> "● LEVEL 5: SUPER HD (16M)"
+            1 -> "● LV 1: ULTRA ECO (1.5M)"
+            2 -> "● LV 2: ECO OPTIMAL (3.5M)"
+            3 -> "● LV 3: SEIMBANG (6M)"
+            4 -> "● LV 4: HD HALUS (9M)"
+            5 -> "● LV 5: SUPER HD (14M)"
             else -> "● LEVEL $level"
         }
         binding.tvStreamQualityBadge.setTextColor(
             Color.parseColor(
                 when (level) {
-                    1 -> "#FFB300"
-                    2 -> "#FFD54F"
-                    3 -> "#00E5FF"
-                    4 -> "#00E676"
-                    5 -> "#76FF03"
-                    else -> "#00E5FF"
+                    1 -> "#E5A93C"
+                    2 -> "#34C77B"
+                    3 -> "#D4AF6A"
+                    4 -> "#D4AF6A"
+                    5 -> "#34C77B"
+                    else -> "#D4AF6A"
                 }
             )
         )
         binding.tvStreamQualityBadge.setBackgroundColor(
             Color.parseColor(
                 when (level) {
-                    1 -> "#241B0E"
-                    2 -> "#241F0E"
-                    3 -> "#122230"
-                    4 -> "#122822"
-                    5 -> "#183015"
-                    else -> "#122230"
+                    1 -> "#211D15"
+                    2 -> "#13221B"
+                    3 -> "#1E1B14"
+                    4 -> "#1E1B14"
+                    5 -> "#13221B"
+                    else -> "#1E1B14"
                 }
             )
         )
@@ -659,7 +715,7 @@ class MainActivity : AppCompatActivity() {
                     tele.isLocked?.let { locked ->
                         binding.tvTeleLockState.text = if (!locked) "STATUS: MENYALA 🔓" else "STATUS: TERKUNCI 🔒"
                         binding.tvTeleLockState.setTextColor(
-                            Color.parseColor(if (!locked) "#00E676" else "#FFB300")
+                            Color.parseColor(if (!locked) "#34C77B" else "#E5A93C")
                         )
                     }
                 }
@@ -973,7 +1029,7 @@ class MainActivity : AppCompatActivity() {
                 peerDiscovery.stopAll()
                 startAutoDiscovery()
                 binding.btnAppMode.text = "MODE: STANDALONE ▼"
-                binding.btnAppMode.setTextColor(Color.parseColor("#FFB74D"))
+                binding.btnAppMode.setTextColor(Color.parseColor("#E5A93C"))
             }
             AppConfig.AppMode.SERVER -> {
                 peerDiscovery.stopListening()
@@ -987,7 +1043,7 @@ class MainActivity : AppCompatActivity() {
                     isAaServerListening
                 }
                 binding.btnAppMode.text = "MODE: SERVER ($myIp) ▼"
-                binding.btnAppMode.setTextColor(Color.parseColor("#4CAF50"))
+                binding.btnAppMode.setTextColor(Color.parseColor("#34C77B"))
             }
             AppConfig.AppMode.CLIENT -> {
                 peerDiscovery.stopBroadcasting()
@@ -1017,7 +1073,7 @@ class MainActivity : AppCompatActivity() {
                 val currentHost = AppConfig.serverHostIp
                 val hostLabel = if (AppConfig.serverHostName.isNotBlank()) "${AppConfig.serverHostName} ($currentHost)" else currentHost.ifBlank { "Auto Radar" }
                 binding.btnAppMode.text = "MODE: CLIENT ($hostLabel) ▼"
-                binding.btnAppMode.setTextColor(Color.parseColor("#00E5FF"))
+                binding.btnAppMode.setTextColor(Color.parseColor("#D4AF6A"))
             }
         }
         refreshDashboardState()
@@ -1507,9 +1563,48 @@ class MainActivity : AppCompatActivity() {
             resolveCompetingAppConflict()
         }
 
-        // EV Hyper-Cockpit 2026 Dashboard Standby
+        // EV Grand Tourer Dashboard Standby
         binding.btnStartDashboard.setOnClickListener {
             startDashboardService()
+        }
+
+        // Fullscreen & Zoom Preview
+        binding.btnExpandPreview.setOnClickListener {
+            startActivity(Intent(this, FullscreenPreviewActivity::class.java))
+        }
+
+        // Toggle Hemat Daya: Matikan/Nyalakan Live Preview di layar HP (stream ke motor tetap jalan!)
+        syncPreviewPowerUi()
+        binding.btnTogglePreviewPower.setOnClickListener {
+            val nextEnabled = !AppConfig.phonePreviewEnabled
+            AppConfig.setPhonePreviewEnabled(this, nextEnabled)
+            syncPreviewPowerUi()
+            refreshDashboardState()
+            appendLog(
+                if (nextEnabled) "👁 Live Preview layar HP diaktifkan."
+                else "🌙 Mode Hemat: Live Preview layar HP dimatikan (proyeksi ke motor tetap jalan)."
+            )
+        }
+
+        binding.btnSplitLayoutCycle.setOnClickListener {
+            val next = ScreenCastService.cycleSplitLayout()
+            appendLog("◫ Mode tampilan Split/PiP: ${next.name}")
+            refreshDashboardState()
+        }
+
+        binding.btnSplitTune.setOnClickListener {
+            SplitTunerDialog.show(this) {
+                refreshDashboardState()
+            }
+        }
+
+        // Media & Entertainment Proxy (YouTube Cast & DhanyTV IPTV)
+        binding.btnStartYoutubeCast.setOnClickListener {
+            startActivity(Intent(this, YouTubeLeanbackActivity::class.java))
+        }
+
+        binding.btnStartIptv.setOnClickListener {
+            startActivity(Intent(this, IptvBrowserActivity::class.java))
         }
 
         // Primary CTA: Mulai / Restart Android Auto 60 FPS
@@ -1587,6 +1682,28 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this, "Mulai Android Auto terlebih dahulu", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        binding.btnRemoteVoice.setOnClickListener {
+            val receiver = ScreenCastService.activeAaReceiver
+            if (receiver != null) {
+                receiver.triggerVoiceAssist()
+                appendLog("🎙 Memicu Google Assistant Android Auto (Mic: ${receiver.activeMicLabel})...")
+            } else {
+                Toast.makeText(this, "Mulai Android Auto terlebih dahulu", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val syncBtMicBtn = {
+            val preferBt = AppConfig.micPreferBluetooth
+            binding.btnToggleBtMic.text = if (preferBt) "🎧 Mic BT Intercom: PRIORITAS" else "📱 Mic Internal HP: AKTIF"
+            binding.btnToggleBtMic.setTextColor(Color.parseColor(if (preferBt) "#34C77B" else "#D4AF6A"))
+        }
+        syncBtMicBtn()
+        binding.btnToggleBtMic.setOnClickListener {
+            AppConfig.setMicPreferBluetooth(this, !AppConfig.micPreferBluetooth)
+            syncBtMicBtn()
+            appendLog("🎙 Preferensi Mic Voice Command: ${if (AppConfig.micPreferBluetooth) "Bluetooth Intercom Helm" else "Mic Internal HP"}")
         }
 
         binding.btnRemotePlayPause.setOnClickListener {
@@ -1842,11 +1959,11 @@ class MainActivity : AppCompatActivity() {
         val isWirelessActive = ScreenCastService.activeAaReceiver?.currentTransport is com.umox.app.aa.AaSocketTransport
 
         binding.tvUsbAoaBadge.text = if (isUsbAoaActive) "🔌 USB AOA: PROYEKSI AKTIF" else "🔌 USB AOA: SIAGA"
-        binding.tvUsbAoaBadge.setTextColor(Color.parseColor(if (isUsbAoaActive) "#00E676" else "#00E5FF"))
+        binding.tvUsbAoaBadge.setTextColor(Color.parseColor(if (isUsbAoaActive) "#34C77B" else "#D4AF6A"))
 
         val phoneLabel = if (AppConfig.primaryPhoneBtName.isNotBlank()) AppConfig.primaryPhoneBtName else "SIAGA"
         binding.tvWppBadge.text = if (isWirelessActive) "📡 WIRELESS: AKTIF" else "📡 BT WPP: $phoneLabel"
-        binding.tvWppBadge.setTextColor(Color.parseColor(if (isWirelessActive) "#00E676" else "#00E5FF"))
+        binding.tvWppBadge.setTextColor(Color.parseColor(if (isWirelessActive) "#34C77B" else "#D4AF6A"))
 
         val aaReady = if (isServer) {
             true
@@ -1858,13 +1975,13 @@ class MainActivity : AppCompatActivity() {
             isAaServerListening || (isStreaming && mode == StreamMode.ANDROID_AUTO && totalFrames > 0)
         }
         binding.dotStepAa.backgroundTintList = ColorStateList.valueOf(
-            Color.parseColor(if (aaReady) "#00E676" else if (isClient) "#00E5FF" else "#FFB300")
+            Color.parseColor(if (aaReady) "#34C77B" else if (isClient) "#D4AF6A" else "#E5A93C")
         )
         val myIp = getWifiIpAddress() ?: "127.0.0.1"
         binding.tvStepAaStatus.text = if (isServer) {
             "🚀 MODE SERVER: Memancarkan radar ke HP Layar ($myIp:5277)"
         } else if (isUsbAoaActive) {
-            "✔ Android Auto Aktif via Kabel USB AOA (60 FPS)"
+            "✔ Android Auto Aktif via Kabel USB AOA"
         } else if (isClient) {
             val sLabel = if (AppConfig.serverHostName.isNotBlank()) AppConfig.serverHostName else AppConfig.serverHostIp
             if (isStreaming && mode == StreamMode.ANDROID_AUTO && ScreenCastService.activeAaReceiver?.isVideoStreaming == true) {
@@ -1879,14 +1996,14 @@ class MainActivity : AppCompatActivity() {
             "Otomatis Siap: Tancapkan USB Type-C atau ketuk 'Bangunkan BT'"
         }
         binding.tvStepAaStatus.setTextColor(
-            Color.parseColor(if (aaReady) "#00E676" else "#8B949E")
+            Color.parseColor(if (aaReady) "#34C77B" else "#9AA1AE")
         )
         binding.btnOpenAaSettings.text = "⚙"
 
         // 2. Update Step 2 (Motor BLE + Wi-Fi 192.168.2.1)
         val motorReady = isMotorNetworkReady || wifiP2pProbe.isGroupConnected || clusterConnected
         binding.dotStepMotor.backgroundTintList = ColorStateList.valueOf(
-            Color.parseColor(if (motorReady) "#00E676" else "#00E5FF")
+            Color.parseColor(if (motorReady) "#34C77B" else "#D4AF6A")
         )
         val pairedMotorName = AppConfig.targetBleName.ifBlank { AppConfig.targetP2pName }
         val pairedMotorMac = AppConfig.targetBleMac.ifBlank { AppConfig.targetP2pMac }
@@ -1910,7 +2027,7 @@ class MainActivity : AppCompatActivity() {
             binding.layoutConflictBanner.visibility = View.VISIBLE
             val appName = competing?.second ?: "OMOWAY"
             binding.tvConflictTitle.text = "⚠ Motor Masih Menampilkan Aplikasi $appName?"
-            binding.tvConflictTitle.setTextColor(Color.parseColor("#FFB300"))
+            binding.tvConflictTitle.setTextColor(Color.parseColor("#E5A93C"))
             binding.tvConflictBody.text =
                 "Motor hanya dapat menampilkan 1 aplikasi HP dalam satu waktu, dan $appName mungkin masih menahan sesi proyeksi:\n" +
                     "1. Ketuk tombol di bawah lalu pilih Paksa Berhenti (Force Stop).\n" +
@@ -1920,16 +2037,16 @@ class MainActivity : AppCompatActivity() {
         } else if (needsReopenHint && bikeProjecting) {
             binding.layoutConflictBanner.visibility = View.VISIBLE
             binding.tvConflictTitle.text = "✔ Gambar Terkirim · Buka Ulang Navigasi di Motor"
-            binding.tvConflictTitle.setTextColor(Color.parseColor("#00E676"))
+            binding.tvConflictTitle.setTextColor(Color.parseColor("#34C77B"))
             binding.tvConflictBody.text =
-                "UMOX sedang mengirim video 60 FPS ke motor Anda. Jika layar motor masih menampilkan gambar aplikasi sebelumnya, tutup Navigasi di motor lalu buka kembali."
+                "UMOX sedang mengirim video ke motor Anda. Jika layar motor masih menampilkan gambar aplikasi sebelumnya, tutup Navigasi di motor lalu buka kembali."
             binding.btnResolveConflict.visibility = View.VISIBLE
             binding.btnResolveConflict.text = "Selesai"
         } else if (competing != null && !bikeProjecting) {
             // Tampilkan pintasan cepat Force Stop apabila aplikasi kompetitor (OMOWAY/WayXAuto) terdeteksi di HP
             binding.layoutConflictBanner.visibility = View.VISIBLE
             binding.tvConflictTitle.text = "💡 Aplikasi ${competing.second} Terdeteksi di HP Ini"
-            binding.tvConflictTitle.setTextColor(Color.parseColor("#00E5FF"))
+            binding.tvConflictTitle.setTextColor(Color.parseColor("#D4AF6A"))
             binding.tvConflictBody.text =
                 "Jika motor masih menampilkan ${competing.second}, paksa berhenti aplikasi tersebut lalu tutup & buka kembali menu Navigasi di motor."
             binding.btnResolveConflict.visibility = View.VISIBLE
@@ -1938,37 +2055,64 @@ class MainActivity : AppCompatActivity() {
             binding.layoutConflictBanner.visibility = View.GONE
         }
 
-        // 4. Update Live Preview Placeholder & HUD Overlay
+        // 4. Update Live Preview Placeholder, Power Toggle & HUD Overlay
+        val previewOn = AppConfig.phonePreviewEnabled
         val qualityTag = "Lv${AppConfig.streamQualityLevel}"
+        if (isStreaming && OmowayViewportConfig.isSecondaryVideoActive) {
+            val mapsPct = OmowayViewportConfig.splitMapsPercent.coerceIn(25, 65)
+            val vidPct = 100 - mapsPct
+            binding.layoutSplitQuickControls.visibility = View.VISIBLE
+            binding.btnSplitLayoutCycle.text = when (OmowayViewportConfig.splitLayout) {
+                SplitLayout.CINEMA_1_3_MAPS -> "◫ Maps $mapsPct:$vidPct"
+                SplitLayout.VIDEO_LEFT_2_3 -> "◪ Video $vidPct:$mapsPct"
+                SplitLayout.PIP_CORNER -> "▣ PiP Pojok"
+                SplitLayout.FULL_PRIMARY -> "▭ Full Maps"
+            }
+        } else {
+            binding.layoutSplitQuickControls.visibility = View.GONE
+        }
+
+        if (!previewOn) {
+            binding.layoutPreviewPlaceholder.visibility = View.VISIBLE
+            binding.tvPreviewTitle.text = "MODE HEMAT • PREVIEW HP DIMATIKAN"
+            binding.tvPreviewSubtitle.text = if (isStreaming) {
+                "Proyeksi ke speedometer OMOWAY tetap berjalan normal tanpa merender ulang preview di HP."
+            } else {
+                "Ketuk 'Preview: OFF' di kiri bawah bila ingin melihat tampilan langsung di layar HP."
+            }
+        } else {
+            binding.tvPreviewTitle.text = "PRATINJAU LIVE 960×360 • COCKPIT"
+            binding.tvPreviewSubtitle.text = "Tampilan Android Auto / Mirror / Media muncul langsung di sini.\nSentuh area pratinjau atau buka Fullscreen Zoom untuk navigasi lebih mudah."
+            binding.layoutPreviewPlaceholder.visibility = if (isStreaming && totalFrames > 0) View.GONE else View.VISIBLE
+        }
+
         if (isStreaming && totalFrames > 0) {
-            binding.layoutPreviewPlaceholder.visibility = View.GONE
             binding.tvPreviewHudOverlay.text = if (bikeProjecting) {
                 "★ ON BIKE $displayFps FPS • $displayKbps kbps [$qualityTag]"
             } else {
                 "LIVE HP $displayFps FPS • $displayKbps kbps [$qualityTag]"
             }
-            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#00E676"))
+            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#34C77B"))
         } else if (isStreaming) {
-            binding.layoutPreviewPlaceholder.visibility = View.VISIBLE
             binding.tvPreviewHudOverlay.text = "MENYIAPKAN PIPELINE $qualityTag..."
-            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#FFB300"))
+            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#E5A93C"))
         } else {
-            binding.layoutPreviewPlaceholder.visibility = View.VISIBLE
             binding.tvPreviewHudOverlay.text = "960×360 • $qualityTag (${AppConfig.currentBitrate / 1000}k)"
-            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#00E5FF"))
+            binding.tvPreviewHudOverlay.setTextColor(Color.parseColor("#D4AF6A"))
         }
 
         // 5. Update Step 3 & Top Badges
-        // Sesuai WayXAuto 0.2.5: "Android Auto Tampil di Motor" HANYA muncul setelah motor benar-benar menerima gambar (`bikeProjecting == true`)!
         if (isStreaming) {
             binding.dotStepStream.backgroundTintList = ColorStateList.valueOf(
-                Color.parseColor(if (bikeProjecting) "#00E676" else "#00E5FF")
+                Color.parseColor(if (bikeProjecting) "#34C77B" else "#D4AF6A")
             )
             val modeLabel = when (mode) {
                 StreamMode.ANDROID_AUTO -> "ANDROID AUTO"
-                StreamMode.EV_DASHBOARD -> "EV DASHBOARD 2026"
+                StreamMode.EV_DASHBOARD -> "GRAND TOURER COCKPIT"
                 StreamMode.SCREEN_MIRROR -> "MIRROR LAYAR"
                 StreamMode.TEST_PATTERN -> "TEST VIDEO"
+                StreamMode.YOUTUBE_CAST -> "YOUTUBE CAST TV"
+                StreamMode.IPTV -> "DHANYTV IPTV"
                 StreamMode.IDLE -> "IDLE"
             }
             binding.tvConnectionBadge.text = if (bikeProjecting) {
@@ -1977,10 +2121,10 @@ class MainActivity : AppCompatActivity() {
                 "● LIVE DI HP: $modeLabel"
             }
             binding.tvConnectionBadge.setTextColor(
-                Color.parseColor(if (bikeProjecting) "#00E676" else "#00E5FF")
+                Color.parseColor(if (bikeProjecting) "#34C77B" else "#D4AF6A")
             )
             binding.tvStreamStatsBadge.text = "960×360 • $displayFps FPS • $displayKbps kbps"
-            binding.tvStreamStatsBadge.setTextColor(Color.parseColor("#00E5FF"))
+            binding.tvStreamStatsBadge.setTextColor(Color.parseColor("#D4AF6A"))
 
             binding.tvStepStreamStatus.text = if (bikeProjecting) {
                 "★ $modeLabel Tampil di Layar Motor ($netFps FPS • $netKbps kbps · $totalSentFrames frame)"
@@ -1990,42 +2134,65 @@ class MainActivity : AppCompatActivity() {
                 "★ Live di HP ($encFps FPS • $encKbps kbps) · Menunggu Wi-Fi Motor 192.168.2.1..."
             }
             binding.tvStepStreamStatus.setTextColor(
-                Color.parseColor(if (bikeProjecting) "#00E676" else "#00E5FF")
+                Color.parseColor(if (bikeProjecting) "#34C77B" else "#D4AF6A")
             )
 
             binding.btnStopCast.visibility = View.VISIBLE
             binding.btnStartDashboard.text = if (mode == StreamMode.EV_DASHBOARD) {
-                "⚡  EV DASHBOARD AKTIF (60 FPS)"
+                "◈  DASHBOARD GRAND TOURER AKTIF"
             } else {
-                "⚡  DASHBOARD EV 2026 (STANDBY OMOWAY)"
+                "◈  DASHBOARD GRAND TOURER (STANDBY)"
             }
 
             binding.btnStartAndroidAuto.text = if (mode == StreamMode.ANDROID_AUTO) {
-                "🔄  RESTART ANDROID AUTO (60 FPS)"
+                "🔄  RESTART ANDROID AUTO"
             } else {
-                "🚀  BERALIH KE ANDROID AUTO (60 FPS)"
+                "🧭  BERALIH KE ANDROID AUTO"
             }
         } else {
-            binding.dotStepStream.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#4B5563"))
+            binding.dotStepStream.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#636A77"))
             binding.tvConnectionBadge.text = if (motorReady) "● P2P SIAP" else "● SIAGA"
             binding.tvConnectionBadge.setTextColor(
-                Color.parseColor(if (motorReady) "#00E676" else "#00E5FF")
+                Color.parseColor(if (motorReady) "#34C77B" else "#D4AF6A")
             )
-            binding.tvStreamStatsBadge.text = "960×360 • 60 FPS ZERO-DELAY"
-            binding.tvStreamStatsBadge.setTextColor(Color.parseColor("#8B949E"))
+            binding.tvStreamStatsBadge.text = "960×360 • ${AppConfig.currentFps} FPS"
+            binding.tvStreamStatsBadge.setTextColor(Color.parseColor("#9AA1AE"))
             binding.tvStepStreamStatus.text = if (isServer) {
                 "Mode Server Aktif · Menunggu HP Donor terhubung & memproyeksikan video"
             } else {
-                "Siaga • Tekan Mulai untuk menjalankan pipeline 60 FPS"
+                "Siaga • Tekan Mulai untuk menjalankan proyeksi ${AppConfig.currentFps} FPS"
             }
-            binding.tvStepStreamStatus.setTextColor(Color.parseColor("#8B949E"))
+            binding.tvStepStreamStatus.setTextColor(Color.parseColor("#9AA1AE"))
 
             binding.btnStopCast.visibility = View.GONE
             binding.btnStartAndroidAuto.text = if (isServer) {
                 "📡  RADAR SERVER AKTIF (BUKA AA)"
             } else {
-                "🚀  MULAI ANDROID AUTO (60 FPS)"
+                "🧭  MULAI ANDROID AUTO"
             }
+        }
+    }
+
+    private fun syncPreviewPowerUi() {
+        val enabled = AppConfig.phonePreviewEnabled
+        if (enabled) {
+            binding.textureLivePreview.visibility = View.VISIBLE
+            binding.btnTogglePreviewPower.text = "👁 Preview: ON"
+            binding.btnTogglePreviewPower.setTextColor(Color.parseColor("#34C77B"))
+            if (binding.textureLivePreview.isAvailable) {
+                binding.textureLivePreview.surfaceTexture?.let { st ->
+                    OmowayViewportConfig.attachPreview(
+                        st,
+                        binding.textureLivePreview.width,
+                        binding.textureLivePreview.height
+                    )
+                }
+            }
+        } else {
+            OmowayViewportConfig.pausePreview(binding.textureLivePreview.surfaceTexture)
+            binding.textureLivePreview.visibility = View.INVISIBLE
+            binding.btnTogglePreviewPower.text = "🌙 Preview: OFF"
+            binding.btnTogglePreviewPower.setTextColor(Color.parseColor("#E5A93C"))
         }
     }
 
@@ -2140,7 +2307,8 @@ class MainActivity : AppCompatActivity() {
     private fun checkAndRequestPermissions() {
         val perms = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.RECORD_AUDIO
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -10,15 +10,25 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.view.Surface
+import com.umox.app.config.AppConfig
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
+enum class SplitLayout {
+    FULL_PRIMARY,
+    CINEMA_1_3_MAPS,   // 1/3 Kiri Google Maps (560x560 compact) + 2/3 Kanan Video 16:9
+    VIDEO_LEFT_2_3,    // 2/3 Kiri Video 16:9 + 1/3 Kanan Google Maps (560x560 compact)
+    PIP_CORNER         // Full Maps (1120x360) + PiP Video pojok
+}
+
 /**
  * Konfigurasi geometri proyeksi widescreen Omoway (960x360), Margin Aman HUD,
- * dan Rekayasa GPU Anti-Redup (Daylight / Overlay Boost).
+ * Split-Screen / PiP Dual-Stream, dan Rekayasa GPU Anti-Redup (Daylight / Overlay Boost).
  */
 object OmowayViewportConfig {
+    @Volatile var splitLayout: SplitLayout = SplitLayout.FULL_PRIMARY
+    @Volatile var isSecondaryVideoActive: Boolean = false
     @Volatile var outputWidth: Int = 960
     @Volatile var outputHeight: Int = 360
 
@@ -59,13 +69,48 @@ object OmowayViewportConfig {
     @Volatile var boostSaturation: Float = 1.35f   // Range:  0.80f ..  1.90f
     @Volatile var edgeSharpening: Float = 0.45f    // Range:  0.0f .. 1.0f (Adaptive GPU Edge Sharpening)
 
-    // Dimensi sumber Android Auto (1280x720 dengan active UI 1120x360)
+    // Dimensi sumber Android Auto tetap konstan 1280x720 dengan area aktif 1120x360 @ 160dpi
+    // agar sesi Head Unit Server tidak pernah disconnect saat berpindah layout split.
     @Volatile var aaSourceWidth: Int = 1280
     @Volatile var aaSourceHeight: Int = 720
     @Volatile var aaActiveWidth: Int = 1120
     @Volatile var aaWidthMargin: Int = 160
     @Volatile var aaActiveHeight: Int = 360
     @Volatile var aaHeightMargin: Int = 360
+    @Volatile var aaDpi: Int = 160
+
+    // Pengaturan live Split & Crop Google Maps (bisa digeser real-time dari SplitTunerDialog & tersimpan di AppConfig):
+    @Volatile var splitMapsPercent: Int = 38          // Range: 25..65 (% lebar untuk Google Maps)
+    @Volatile var mapsCropWidthPx: Int = 760          // Range: 420..1120 (lebar area tangkap AA; 1120 = full tanpa potong)
+    @Volatile var mapsCropPanFraction: Float = 0.62f  // Range: 0.0f (mentok kiri) .. 1.0f (mentok kanan)
+
+    val splitMapsFraction: Float
+        get() = (splitMapsPercent.coerceIn(25, 65)) / 100f
+
+    val mapsActiveWidthPx: Float
+        get() = mapsCropWidthPx.coerceIn(420, aaActiveWidth).toFloat()
+
+    val mapsActiveLeftPx: Float
+        get() {
+            val maxTravel = (aaActiveWidth - mapsActiveWidthPx).coerceAtLeast(0f)
+            return mapsCropPanFraction.coerceIn(0f, 1f) * maxTravel
+        }
+
+    val mapsCropX: Float
+        get() = mapsActiveWidthPx / aaSourceWidth.toFloat()
+
+    val mapsCropOffsetX: Float
+        get() {
+            val marginLeft = (aaSourceWidth - aaActiveWidth) / 2f // 80f
+            val centerPx = marginLeft + mapsActiveLeftPx + (mapsActiveWidthPx / 2f)
+            return (centerPx - (aaSourceWidth / 2f)) / aaSourceWidth.toFloat()
+        }
+
+    fun resetSplitTunerDefaults() {
+        splitMapsPercent = 38
+        mapsCropWidthPx = 760
+        mapsCropPanFraction = 0.62f
+    }
 
     // Holder SurfaceTexture untuk Live Preview di MainActivity (seperti `v.java` di WayXAuto)
     private val previewLock = Any()
@@ -126,7 +171,19 @@ object OmowayViewportConfig {
 class EglSurfaceCropper(encoderInputSurface: Surface) {
 
     val oesTextureId: Int
+    val secondaryOesTextureId: Int
     private val glProgram: Int
+    private val posLoc: Int
+    private val uvLoc: Int
+    private val transformLoc: Int
+    private val cropLoc: Int
+    private val cropOffsetLoc: Int
+    private val uBrightnessLoc: Int
+    private val uContrastLoc: Int
+    private val uGammaLoc: Int
+    private val uSaturationLoc: Int
+    private val uSharpenLoc: Int
+    private val imageLoc: Int
     private val eglDisplay: EGLDisplay
     private val eglConfig: EGLConfig
     private val eglContext: EGLContext
@@ -185,20 +242,23 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
             throw IllegalStateException("EGL make current failed")
         }
 
-        val texIds = IntArray(1)
-        GLES20.glGenTextures(1, texIds, 0)
+        val texIds = IntArray(2)
+        GLES20.glGenTextures(2, texIds, 0)
         oesTextureId = texIds[0]
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        secondaryOesTextureId = texIds[1]
+        for (tid in texIds) {
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tid)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
 
         glProgram = GLES20.glCreateProgram()
         val vs = compileShader(
             GLES20.GL_VERTEX_SHADER,
-            "attribute vec2 p;attribute vec2 uv;uniform mat4 transform;uniform vec2 crop;varying vec2 t;" +
-                "void main(){gl_Position=vec4(p,0.,1.);t=(transform*vec4((uv-.5)*crop+.5,0.,1.)).xy;}"
+            "attribute vec2 p;attribute vec2 uv;uniform mat4 transform;uniform vec2 crop;uniform vec2 cropOffset;varying vec2 t;" +
+                "void main(){gl_Position=vec4(p,0.,1.);t=(transform*vec4((uv-.5)*crop+.5+cropOffset,0.,1.)).xy;}"
         )
         val fs = compileShader(
             GLES20.GL_FRAGMENT_SHADER,
@@ -242,6 +302,18 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
             throw IllegalStateException("GL program link failed")
         }
 
+        posLoc = GLES20.glGetAttribLocation(glProgram, "p")
+        uvLoc = GLES20.glGetAttribLocation(glProgram, "uv")
+        transformLoc = GLES20.glGetUniformLocation(glProgram, "transform")
+        cropLoc = GLES20.glGetUniformLocation(glProgram, "crop")
+        cropOffsetLoc = GLES20.glGetUniformLocation(glProgram, "cropOffset")
+        uBrightnessLoc = GLES20.glGetUniformLocation(glProgram, "uBrightness")
+        uContrastLoc = GLES20.glGetUniformLocation(glProgram, "uContrast")
+        uGammaLoc = GLES20.glGetUniformLocation(glProgram, "uGamma")
+        uSaturationLoc = GLES20.glGetUniformLocation(glProgram, "uSaturation")
+        uSharpenLoc = GLES20.glGetUniformLocation(glProgram, "uSharpen")
+        imageLoc = GLES20.glGetUniformLocation(glProgram, "image")
+
         vertexBuffer.put(
             floatArrayOf(
                 -1.0f, -1.0f, 0.0f, 0.0f,
@@ -269,7 +341,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         cropX: Float,
         cropY: Float,
         presentationTimeNs: Long,
-        isDashboardMode: Boolean = false
+        hasSecondaryFrame: Boolean = false,
+        secondaryTransformMatrix: FloatArray? = null
     ) {
         drawFrame(
             transformMatrix,
@@ -278,7 +351,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
             OmowayViewportConfig.outputWidth,
             OmowayViewportConfig.outputHeight,
             useSafeMargins = OmowayViewportConfig.useClusterSafeMargins,
-            isDashboardMode = isDashboardMode
+            hasSecondaryFrame = hasSecondaryFrame,
+            secondaryTransformMatrix = secondaryTransformMatrix
         )
         EGLExt.eglPresentationTimeANDROID(eglDisplay, encoderEglSurface, presentationTimeNs)
         if (!EGL14.eglSwapBuffers(eglDisplay, encoderEglSurface)) {
@@ -294,7 +368,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         cropX: Float,
         cropY: Float,
         nowNs: Long,
-        isDashboardMode: Boolean = false
+        hasSecondaryFrame: Boolean = false,
+        secondaryTransformMatrix: FloatArray? = null
     ) {
         var targetSt: SurfaceTexture? = null
         var w = 0
@@ -310,7 +385,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         }
 
         val st = targetSt ?: return
-        if (w <= 0 || h <= 0 || (nowNs - lastPreviewRenderNs) < 33_000_000L) return
+        val previewIntervalNs = if (AppConfig.ecoAntiOverheatMode) 41_666_666L else 33_000_000L
+        if (w <= 0 || h <= 0 || (nowNs - lastPreviewRenderNs) < previewIntervalNs) return
         lastPreviewRenderNs = nowNs
 
         if (currentPreviewTexture == null) {
@@ -350,7 +426,8 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
                     w,
                     h,
                     useSafeMargins = OmowayViewportConfig.useClusterSafeMargins,
-                    isDashboardMode = isDashboardMode
+                    hasSecondaryFrame = hasSecondaryFrame,
+                    secondaryTransformMatrix = secondaryTransformMatrix
                 )
                 if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) {
                     releasePreviewSurface()
@@ -368,26 +445,31 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         surfaceWidth: Int,
         surfaceHeight: Int,
         useSafeMargins: Boolean,
-        isDashboardMode: Boolean = false
+        hasSecondaryFrame: Boolean = false,
+        secondaryTransformMatrix: FloatArray? = null
     ) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
         val outW = OmowayViewportConfig.outputWidth
         val outH = OmowayViewportConfig.outputHeight
+        val baseX: Int
+        val baseY: Int
+        val baseW: Int
+        val baseH: Int
         if (useSafeMargins) {
-            val vpX = (OmowayViewportConfig.contentLeft * surfaceWidth) / outW
-            val vpY = (OmowayViewportConfig.contentBottom * surfaceHeight) / outH
-            val vpW = (OmowayViewportConfig.contentWidth * surfaceWidth) / outW
-            val vpH = (OmowayViewportConfig.contentHeight * surfaceHeight) / outH
-            GLES20.glViewport(vpX, vpY, vpW, vpH)
+            baseX = (OmowayViewportConfig.contentLeft * surfaceWidth) / outW
+            baseY = (OmowayViewportConfig.contentBottom * surfaceHeight) / outH
+            baseW = (OmowayViewportConfig.contentWidth * surfaceWidth) / outW
+            baseH = (OmowayViewportConfig.contentHeight * surfaceHeight) / outH
         } else {
-            GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
+            baseX = 0
+            baseY = 0
+            baseW = surfaceWidth
+            baseH = surfaceHeight
         }
 
         GLES20.glUseProgram(glProgram)
-        val posLoc = GLES20.glGetAttribLocation(glProgram, "p")
-        val uvLoc = GLES20.glGetAttribLocation(glProgram, "uv")
 
         vertexBuffer.position(0)
         GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
@@ -397,26 +479,105 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         GLES20.glEnableVertexAttribArray(posLoc)
         GLES20.glEnableVertexAttribArray(uvLoc)
 
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(glProgram, "transform"), 1, false, transformMatrix, 0)
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(glProgram, "crop"), cropX, cropY)
-
         val boostActive = OmowayViewportConfig.colorBoostEnabled
         val brightness = if (boostActive) OmowayViewportConfig.boostBrightness else 0.0f
         val contrast = if (boostActive) OmowayViewportConfig.boostContrast else 1.0f
         val gamma = if (boostActive) OmowayViewportConfig.boostGamma else 1.0f
         val saturation = if (boostActive) OmowayViewportConfig.boostSaturation else 1.0f
-        val sharpen = if (boostActive) OmowayViewportConfig.edgeSharpening else 0.0f
+        val sharpen = if (!boostActive) {
+            0.0f
+        } else if (AppConfig.ecoAntiOverheatMode && OmowayViewportConfig.edgeSharpening < 0.35f) {
+            0.0f
+        } else {
+            OmowayViewportConfig.edgeSharpening
+        }
 
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uBrightness"), brightness)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uContrast"), contrast)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uGamma"), gamma)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uSaturation"), saturation)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(glProgram, "uSharpen"), sharpen)
+        GLES20.glUniform1f(uBrightnessLoc, brightness)
+        GLES20.glUniform1f(uContrastLoc, contrast)
+        GLES20.glUniform1f(uGammaLoc, gamma)
+        GLES20.glUniform1f(uSaturationLoc, saturation)
+        GLES20.glUniform1f(uSharpenLoc, sharpen)
 
+        val layout = if (hasSecondaryFrame && secondaryTransformMatrix != null) {
+            OmowayViewportConfig.splitLayout
+        } else {
+            SplitLayout.FULL_PRIMARY
+        }
+
+        when (layout) {
+            SplitLayout.FULL_PRIMARY -> {
+                GLES20.glViewport(baseX, baseY, baseW, baseH)
+                drawQuadWithTexture(oesTextureId, transformMatrix, cropX, cropY, 0f, 0f)
+            }
+            SplitLayout.CINEMA_1_3_MAPS -> {
+                val gap = 3
+                val mapsPct = OmowayViewportConfig.splitMapsPercent.coerceIn(25, 65)
+                val leftW = ((baseW * mapsPct) / 100).coerceAtLeast(100)
+                val rightX = baseX + leftW + gap
+                val rightW = (baseW - leftW - gap).coerceAtLeast(100)
+
+                GLES20.glViewport(baseX, baseY, leftW, baseH)
+                drawQuadWithTexture(
+                    oesTextureId,
+                    transformMatrix,
+                    OmowayViewportConfig.mapsCropX,
+                    cropY,
+                    OmowayViewportConfig.mapsCropOffsetX,
+                    0f
+                )
+
+                GLES20.glViewport(rightX, baseY, rightW, baseH)
+                drawQuadWithTexture(secondaryOesTextureId, secondaryTransformMatrix!!, 1.0f, 1.0f, 0f, 0f)
+            }
+            SplitLayout.VIDEO_LEFT_2_3 -> {
+                val gap = 3
+                val mapsPct = OmowayViewportConfig.splitMapsPercent.coerceIn(25, 65)
+                val rightW = ((baseW * mapsPct) / 100).coerceAtLeast(100)
+                val leftW = (baseW - rightW - gap).coerceAtLeast(100)
+                val rightX = baseX + leftW + gap
+
+                GLES20.glViewport(baseX, baseY, leftW, baseH)
+                drawQuadWithTexture(secondaryOesTextureId, secondaryTransformMatrix!!, 1.0f, 1.0f, 0f, 0f)
+
+                GLES20.glViewport(rightX, baseY, rightW, baseH)
+                drawQuadWithTexture(
+                    oesTextureId,
+                    transformMatrix,
+                    OmowayViewportConfig.mapsCropX,
+                    cropY,
+                    OmowayViewportConfig.mapsCropOffsetX,
+                    0f
+                )
+            }
+            SplitLayout.PIP_CORNER -> {
+                GLES20.glViewport(baseX, baseY, baseW, baseH)
+                drawQuadWithTexture(oesTextureId, transformMatrix, cropX, cropY, 0f, 0f)
+
+                val pipW = (baseW * 38) / 100
+                val pipH = (baseH * 50) / 100
+                val inset = 8
+                val pipX = baseX + baseW - pipW - inset
+                val pipY = baseY + inset
+                GLES20.glViewport(pipX, pipY, pipW, pipH)
+                drawQuadWithTexture(secondaryOesTextureId, secondaryTransformMatrix!!, 1.0f, 1.0f, 0f, 0f)
+            }
+        }
+    }
+
+    private fun drawQuadWithTexture(
+        textureId: Int,
+        matrix: FloatArray,
+        cropX: Float,
+        cropY: Float,
+        cropOffsetX: Float = 0f,
+        cropOffsetY: Float = 0f
+    ) {
+        GLES20.glUniformMatrix4fv(transformLoc, 1, false, matrix, 0)
+        GLES20.glUniform2f(cropLoc, cropX, cropY)
+        GLES20.glUniform2f(cropOffsetLoc, cropOffsetX, cropOffsetY)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(glProgram, "image"), 0)
-
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+        GLES20.glUniform1i(imageLoc, 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
@@ -453,7 +614,7 @@ class EglSurfaceCropper(encoderInputSurface: Surface) {
         releasePreviewSurface()
         try {
             GLES20.glDeleteProgram(glProgram)
-            GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
+            GLES20.glDeleteTextures(2, intArrayOf(oesTextureId, secondaryOesTextureId), 0)
         } catch (_: Exception) {}
         try {
             EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)

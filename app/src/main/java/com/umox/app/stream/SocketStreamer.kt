@@ -119,7 +119,7 @@ class SocketStreamer(
             }
 
             senderThread = Thread({ runSenderLoop() }, "UMOX-VideoSender").apply {
-                priority = Thread.MAX_PRIORITY
+                priority = Thread.NORM_PRIORITY + 1
                 start()
             }
             watchdogThread = Thread({ runWriteWatchdogLoop() }, "UMOX-VideoWriteWatchdog").apply {
@@ -296,7 +296,7 @@ class SocketStreamer(
     private fun runWriteWatchdogLoop() {
         while (isConnected) {
             try {
-                Thread.sleep(25L)
+                Thread.sleep(150L)
             } catch (_: InterruptedException) {
                 return
             }

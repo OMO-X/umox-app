@@ -18,6 +18,9 @@ class AaTlsEngine(context: Context) {
 
     private val engine: SSLEngine
     private var rxResidual: ByteBuffer = ByteBuffer.allocate(0)
+    private var reusableAppBuf: ByteBuffer
+    private var reusableNetBuf: ByteBuffer
+    private val reusableOut = ByteArrayOutputStream(32768)
     var isHandshakeFinished: Boolean = false
         private set
 
@@ -30,6 +33,8 @@ class AaTlsEngine(context: Context) {
         engine = sslContext.createSSLEngine()
         engine.useClientMode = true
         engine.beginHandshake()
+        reusableAppBuf = ByteBuffer.allocate(engine.session.applicationBufferSize.coerceAtLeast(16384))
+        reusableNetBuf = ByteBuffer.allocate(engine.session.packetBufferSize.coerceAtLeast(16384))
     }
 
     /**
@@ -101,26 +106,34 @@ class AaTlsEngine(context: Context) {
      */
     @Synchronized
     fun decrypt(encryptedBytes: ByteArray): ByteArray {
-        val totalCap = rxResidual.remaining() + encryptedBytes.size
-        val merged = ByteBuffer.allocate(totalCap)
-        merged.put(rxResidual)
-        merged.put(encryptedBytes)
-        merged.flip()
-        rxResidual = merged
+        val rxSource = if (!rxResidual.hasRemaining()) {
+            ByteBuffer.wrap(encryptedBytes)
+        } else {
+            val totalCap = rxResidual.remaining() + encryptedBytes.size
+            val merged = ByteBuffer.allocate(totalCap)
+            merged.put(rxResidual)
+            merged.put(encryptedBytes)
+            merged.flip()
+            merged
+        }
+        rxResidual = rxSource
 
-        val out = ByteArrayOutputStream(encryptedBytes.size)
-        var appBuf = ByteBuffer.allocate(engine.session.applicationBufferSize)
+        reusableOut.reset()
+        var appBuf = reusableAppBuf
 
         while (rxResidual.hasRemaining()) {
             appBuf.clear()
             val unwrapRes = engine.unwrap(rxResidual, appBuf)
-            out.write(appBuf.array(), 0, appBuf.position())
+            if (appBuf.position() > 0) {
+                reusableOut.write(appBuf.array(), 0, appBuf.position())
+            }
 
             if (unwrapRes.status == SSLEngineResult.Status.BUFFER_UNDERFLOW) {
                 break
             }
             if (unwrapRes.status == SSLEngineResult.Status.BUFFER_OVERFLOW) {
                 appBuf = ByteBuffer.allocate(appBuf.capacity() * 2)
+                reusableAppBuf = appBuf
             } else {
                 if (unwrapRes.status != SSLEngineResult.Status.OK) {
                     throw SSLException("TLS unwrap failed: ${unwrapRes.status}")
@@ -132,7 +145,7 @@ class AaTlsEngine(context: Context) {
         }
 
         compactResidual()
-        return out.toByteArray()
+        return reusableOut.toByteArray()
     }
 
     /**
@@ -146,8 +159,12 @@ class AaTlsEngine(context: Context) {
             throw SSLException("TLS handshake belum selesai, pesan dibatalkan")
         }
         val wrap = ByteBuffer.wrap(plainBytes)
-        val out = ByteArrayOutputStream(plainBytes.size + 64)
-        val netBuf = ByteBuffer.allocate(engine.session.packetBufferSize)
+        reusableOut.reset()
+        val requiredNetSize = engine.session.packetBufferSize
+        if (reusableNetBuf.capacity() < requiredNetSize) {
+            reusableNetBuf = ByteBuffer.allocate(requiredNetSize)
+        }
+        val netBuf = reusableNetBuf
 
         var stalledRounds = 0
         while (wrap.hasRemaining()) {
@@ -163,10 +180,12 @@ class AaTlsEngine(context: Context) {
             } else {
                 stalledRounds = 0
             }
-            out.write(netBuf.array(), 0, netBuf.position())
+            if (netBuf.position() > 0) {
+                reusableOut.write(netBuf.array(), 0, netBuf.position())
+            }
         }
 
-        return out.toByteArray()
+        return reusableOut.toByteArray()
     }
 
     private fun compactResidual() {

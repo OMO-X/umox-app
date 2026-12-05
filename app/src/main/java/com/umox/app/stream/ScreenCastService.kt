@@ -1,5 +1,6 @@
 package com.umox.app.stream
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -43,7 +45,9 @@ enum class StreamMode {
     ANDROID_AUTO,
     SCREEN_MIRROR,
     TEST_PATTERN,
-    EV_DASHBOARD
+    EV_DASHBOARD,
+    YOUTUBE_CAST,
+    IPTV
 }
 
 class ScreenCastService : Service() {
@@ -53,6 +57,8 @@ class ScreenCastService : Service() {
         const val ACTION_START_DASHBOARD = "com.umox.app.stream.START_DASHBOARD"
         const val ACTION_START_SCREEN = "com.umox.app.stream.START_SCREEN"
         const val ACTION_START_PATTERN = "com.umox.app.stream.START_PATTERN"
+        const val ACTION_START_YOUTUBE = "com.umox.app.stream.START_YOUTUBE"
+        const val ACTION_START_IPTV = "com.umox.app.stream.START_IPTV"
         const val ACTION_STOP = "com.umox.app.stream.STOP"
 
         const val EXTRA_RESULT_CODE = "extra_result_code"
@@ -79,6 +85,91 @@ class ScreenCastService : Service() {
         @Volatile
         var activeDashboardRenderer: EvDashboardRenderer? = null
             private set
+
+        @Volatile
+        var activeMediaInputSurface: Surface? = null
+            private set
+
+        @Volatile
+        var activeIptvEngine: com.umox.app.media.iptv.IptvPlayerEngine? = null
+
+        @Volatile
+        var activeYoutubeHost: com.umox.app.media.youtube.YouTubeBackgroundHost? = null
+            private set
+
+        var onExternalJoystickEvent: ((KeyEvent) -> Boolean)? = null
+
+        fun attachYoutubeOverlay(context: Context, layout: SplitLayout = SplitLayout.CINEMA_1_3_MAPS) {
+            val secSurface = activeEncoder?.secondaryInputSurface ?: return
+            activeIptvEngine?.release()
+            activeIptvEngine = null
+
+            OmowayViewportConfig.splitLayout = layout
+            OmowayViewportConfig.isSecondaryVideoActive = true
+
+            val host = activeYoutubeHost ?: com.umox.app.media.youtube.YouTubeBackgroundHost(
+                context.applicationContext
+            ) { status ->
+                onLogCallback?.invoke("[YouTube] $status")
+            }.also { activeYoutubeHost = it }
+            val ytW = if (layout == SplitLayout.CINEMA_1_3_MAPS || layout == SplitLayout.VIDEO_LEFT_2_3) 640 else 960
+            host.start(secSurface, width = ytW, height = 360)
+            requestImmediateKeyFrame()
+            onStateChangedCallback?.invoke()
+        }
+
+        fun attachIptvOverlay(
+            context: Context,
+            layout: SplitLayout = SplitLayout.CINEMA_1_3_MAPS,
+            onStateChanged: (String, Boolean) -> Unit
+        ): com.umox.app.media.iptv.IptvPlayerEngine? {
+            val secSurface = activeEncoder?.secondaryInputSurface ?: return null
+            activeYoutubeHost?.stop()
+            activeYoutubeHost = null
+
+            OmowayViewportConfig.splitLayout = layout
+            OmowayViewportConfig.isSecondaryVideoActive = true
+
+            val engine = activeIptvEngine ?: com.umox.app.media.iptv.IptvPlayerEngine(
+                context.applicationContext,
+                onStateChanged
+            ).also { activeIptvEngine = it }
+            engine.attachSurface(secSurface)
+            requestImmediateKeyFrame()
+            onStateChangedCallback?.invoke()
+            return engine
+        }
+
+        fun detachMediaOverlay() {
+            activeYoutubeHost?.stop()
+            activeYoutubeHost = null
+            activeIptvEngine?.release()
+            activeIptvEngine = null
+            activeEncoder?.clearSecondarySource()
+            OmowayViewportConfig.isSecondaryVideoActive = false
+            OmowayViewportConfig.splitLayout = SplitLayout.FULL_PRIMARY
+            requestImmediateKeyFrame()
+            onStateChangedCallback?.invoke()
+        }
+
+        fun cycleSplitLayout(): SplitLayout {
+            val next = when (OmowayViewportConfig.splitLayout) {
+                SplitLayout.CINEMA_1_3_MAPS -> SplitLayout.VIDEO_LEFT_2_3
+                SplitLayout.VIDEO_LEFT_2_3 -> SplitLayout.PIP_CORNER
+                SplitLayout.PIP_CORNER -> SplitLayout.FULL_PRIMARY
+                SplitLayout.FULL_PRIMARY -> SplitLayout.CINEMA_1_3_MAPS
+            }
+            OmowayViewportConfig.splitLayout = next
+            val ytW = if (next == SplitLayout.CINEMA_1_3_MAPS || next == SplitLayout.VIDEO_LEFT_2_3) 640 else 960
+            activeYoutubeHost?.let { host ->
+                activeEncoder?.secondaryInputSurface?.let { s ->
+                    host.start(s, width = ytW, height = 360)
+                }
+            }
+            requestImmediateKeyFrame()
+            onStateChangedCallback?.invoke()
+            return next
+        }
 
         @Volatile
         var localEncodedFps: Int = 0
@@ -244,9 +335,38 @@ class ScreenCastService : Service() {
                             receiver.sendKey(AaHeadlessReceiver.KEYCODE_MUSIC)
                             return true
                         }
+                        KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> {
+                            receiver.triggerVoiceAssist()
+                            return true
+                        }
                     }
                 }
                 return true
+            }
+
+            if (isStreamingActive && (currentMode == StreamMode.YOUTUBE_CAST || currentMode == StreamMode.IPTV)) {
+                if (onExternalJoystickEvent?.invoke(event) == true) {
+                    return true
+                }
+                if (currentMode == StreamMode.YOUTUBE_CAST && activeYoutubeHost != null) {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        val mapped = when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_VOLUME_UP -> KeyEvent.KEYCODE_DPAD_UP
+                            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_VOLUME_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_DPAD_LEFT
+                            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_NEXT -> KeyEvent.KEYCODE_DPAD_RIGHT
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> KeyEvent.KEYCODE_DPAD_CENTER
+                            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> KeyEvent.KEYCODE_ESCAPE
+                            else -> null
+                        }
+                        if (mapped != null) {
+                            activeYoutubeHost?.dispatchDpadKey(mapped)
+                            return true
+                        }
+                    }
+                    return true
+                }
             }
 
             val dashboard = activeDashboardRenderer ?: EvDashboardRenderer.globalInstance
@@ -321,7 +441,6 @@ class ScreenCastService : Service() {
         currentInstance = this
         AppConfig.loadFromPreferences(applicationContext)
         createNotificationChannel()
-        acquireWakeLock()
         initMediaSession()
     }
 
@@ -394,12 +513,19 @@ class ScreenCastService : Service() {
 
         when (action) {
             ACTION_START_ANDROID_AUTO -> {
-                val notif = buildNotification("Android Auto 60 FPS Aktif (960×360)")
+                val notif = buildNotification("Android Auto Aktif (960×360)")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                    var fgType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        fgType = fgType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    }
+                    startForeground(NOTIFICATION_ID, notif, fgType)
                 } else {
                     startForeground(NOTIFICATION_ID, notif)
                 }
+                acquireWakeLock()
                 startAndroidAutoProjection(targetIp, videoPort, ctrlPort)
             }
             ACTION_START_SCREEN -> {
@@ -408,22 +534,24 @@ class ScreenCastService : Service() {
                 val resultData = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
 
                 if (resultData != null) {
-                    val notif = buildNotification("Screen Mirroring 60 FPS Aktif (960×360)")
+                    val notif = buildNotification("Screen Mirroring Aktif (960×360)")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
                     } else {
                         startForeground(NOTIFICATION_ID, notif)
                     }
+                    acquireWakeLock()
                     startScreenProjection(resultCode, resultData, targetIp, videoPort, ctrlPort)
                 }
             }
             ACTION_START_DASHBOARD -> {
-                val notif = buildNotification("EV Cockpit Dashboard Aktif (960×360)")
+                val notif = buildNotification("Grand Tourer Dashboard Aktif (960×360)")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
                 } else {
                     startForeground(NOTIFICATION_ID, notif)
                 }
+                acquireWakeLock()
                 startDashboardProjection(targetIp, videoPort, ctrlPort)
             }
             ACTION_START_PATTERN -> {
@@ -433,7 +561,28 @@ class ScreenCastService : Service() {
                 } else {
                     startForeground(NOTIFICATION_ID, notif)
                 }
+                acquireWakeLock()
                 startPatternProjection(targetIp, videoPort, ctrlPort)
+            }
+            ACTION_START_YOUTUBE -> {
+                val notif = buildNotification("YouTube Cast Leanback Aktif (960×360)")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notif)
+                }
+                acquireWakeLock()
+                startMediaBridgeProjection(StreamMode.YOUTUBE_CAST, "YouTube Leanback Cast", targetIp, videoPort, ctrlPort)
+            }
+            ACTION_START_IPTV -> {
+                val notif = buildNotification("DhanyTV IPTV Stream Aktif (960×360)")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notif)
+                }
+                acquireWakeLock()
+                startMediaBridgeProjection(StreamMode.IPTV, "DhanyTV IPTV", targetIp, videoPort, ctrlPort)
             }
             ACTION_STOP -> {
                 log("⏹ Menghentikan sesi streaming...")
@@ -485,13 +634,56 @@ class ScreenCastService : Service() {
             val renderer = EvDashboardRenderer(applicationContext) { action, param ->
                 onDashboardAction(action, param, targetIp, videoPort, ctrlPort)
             }
-            renderer.start(bridgeSurface, 30)
+            renderer.start(bridgeSurface, 15)
             evDashboardRenderer = renderer
             activeDashboardRenderer = renderer
-            log("★ Hyper-Cockpit EV Dashboard aktif pada layar OMOWAY (Kontrol via Joystick Stang)!")
+            log("★ Grand Tourer Cockpit aktif pada layar OMOWAY (15 FPS Hemat Daya, Kontrol via Joystick Stang)!")
         } else {
-            log("✖ Gagal mengalokasikan Native Surface Bridge untuk EV Dashboard.")
+            log("✖ Gagal mengalokasikan Native Surface Bridge untuk Dashboard.")
         }
+    }
+
+    private fun startMediaBridgeProjection(
+        mode: StreamMode,
+        label: String,
+        targetIp: String,
+        videoPort: Int,
+        ctrlPort: Int
+    ) {
+        activeTargetIp = targetIp
+        activeVideoPort = videoPort
+        activeCtrlPort = ctrlPort
+        stopPipelineOnly()
+        log("📺 Memulai $label Bridge (960×360 @ ${AppConfig.currentFps} FPS) ke $targetIp...")
+        isStreamingActive = true
+        currentMode = mode
+        resetStats()
+        onStateChangedCallback?.invoke()
+
+        ensureClusterSocketsAndLoop(targetIp, videoPort, ctrlPort)
+
+        val encoder = MediaEncoder(
+            width = 960,
+            height = 360,
+            dpi = 160,
+            bitrate = AppConfig.currentBitrate,
+            fps = AppConfig.currentFps,
+            onFrameEncoded = { frame ->
+                onNewEncodedFrame(frame)
+            },
+            onLog = { log(it) }
+        )
+        val bridgeSurface = encoder.startNativeSurfaceBridge()
+        mediaEncoder = encoder
+        activeMediaInputSurface = bridgeSurface
+        if (mode == StreamMode.YOUTUBE_CAST && bridgeSurface != null) {
+            val host = com.umox.app.media.youtube.YouTubeBackgroundHost(applicationContext) { status ->
+                log("[YouTube] $status")
+            }
+            activeYoutubeHost = host
+            host.start(bridgeSurface)
+        }
+        onStateChangedCallback?.invoke()
     }
 
     private fun onDashboardAction(
@@ -537,6 +729,34 @@ class ScreenCastService : Service() {
                 socketStreamer?.disconnect()
                 controlChannelClient?.disconnect()
                 mediaEncoder?.requestKeyFrame()
+            }
+            EvDashboardRenderer.DashboardMenuAction.TOGGLE_ECO_MODE -> {
+                val nextEco = param == 1
+                AppConfig.setEcoAntiOverheatMode(applicationContext, nextEco)
+                log("❄ Mode Eco Anti-Overheat: ${if (nextEco) "AKTIF" else "NONAKTIF"}")
+                onStateChangedCallback?.invoke()
+            }
+            EvDashboardRenderer.DashboardMenuAction.OPEN_YOUTUBE_CAST -> {
+                log("📺 Membuka YouTube Cast Leanback dari Dashboard...")
+                try {
+                    val i = Intent(applicationContext, com.umox.app.media.youtube.YouTubeLeanbackActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(i)
+                } catch (e: Exception) {
+                    log("✖ Gagal membuka YouTube Cast: ${e.message}")
+                }
+            }
+            EvDashboardRenderer.DashboardMenuAction.OPEN_IPTV -> {
+                log("📡 Membuka DhanyTV IPTV dari Dashboard...")
+                try {
+                    val i = Intent(applicationContext, com.umox.app.media.iptv.IptvBrowserActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(i)
+                } catch (e: Exception) {
+                    log("✖ Gagal membuka DhanyTV IPTV: ${e.message}")
+                }
             }
         }
     }
@@ -902,7 +1122,7 @@ class ScreenCastService : Service() {
                     // Deteksi rute Wi-Fi Direct / TCP motor untuk `head_unit_busy` (`e0.o` di WayXAuto-0.2.5)
                     val hasMotorRoute = isClusterCtrlConnected ||
                         isClusterVideoConnected ||
-                        WifiDirectNetworkBinder.findLocalSubnetAddress("192.168.2.") != null
+                        hasMotorSubnet
 
                     if (!hasMotorRoute) {
                         motorRouteSinceMs = 0L
@@ -935,7 +1155,7 @@ class ScreenCastService : Service() {
                     }
 
                     onStateChangedCallback?.invoke()
-                    delay(1000)
+                    delay(if (projectingNow) 2000L else 1000L)
                 }
             }
         } else {
@@ -956,6 +1176,13 @@ class ScreenCastService : Service() {
         aaReceiver?.stop()
         aaReceiver = null
         activeAaReceiver = null
+        activeMediaInputSurface = null
+        activeYoutubeHost?.stop()
+        activeYoutubeHost = null
+        activeIptvEngine?.release()
+        activeIptvEngine = null
+        OmowayViewportConfig.isSecondaryVideoActive = false
+        OmowayViewportConfig.splitLayout = SplitLayout.FULL_PRIMARY
 
         mediaEncoder?.stop()
         mediaEncoder = null
@@ -995,6 +1222,7 @@ class ScreenCastService : Service() {
 
         stopPipelineOnly()
         resetStats()
+        releaseWakeLock()
         onStateChangedCallback?.invoke()
 
         val sock = socketStreamer

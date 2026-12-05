@@ -3,7 +3,8 @@
     <style name="Theme.UMOX" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/bg_dark</item>
         <item name="android:statusBarColor">@color/bg_dark</item>
-        <item name="colorPrimary">@color/accent_cyan</item>
-        <item name="colorSecondary">@color/accent_green</item>
+        <item name="android:navigationBarColor">@color/bg_dark</item>
+        <item name="colorPrimary">@color/accent_gold</item>
+        <item name="colorSecondary">@color/accent_emerald</item>
     </style>
 </resources>

@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
+import com.umox.app.config.AppConfig
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -53,12 +54,18 @@ class MediaEncoder(
     private val isRunning = AtomicBoolean(false)
     private val forceKeyFrameRequested = AtomicBoolean(true)
     private val pendingCaptureFrames = AtomicInteger(0)
+    private val pendingSecondaryFrames = AtomicInteger(0)
+    private val secondaryResetRequested = AtomicBoolean(false)
 
     private var encoderThread: Thread? = null
     private var virtualDisplay: VirtualDisplay? = null
 
     @Volatile
     var decoderInputSurface: Surface? = null
+        private set
+
+    @Volatile
+    var secondaryInputSurface: Surface? = null
         private set
 
     @Volatile
@@ -87,7 +94,8 @@ class MediaEncoder(
         sourceWidth: Int = OmowayViewportConfig.aaSourceWidth,
         sourceHeight: Int = OmowayViewportConfig.aaSourceHeight,
         cropX: Float = OmowayViewportConfig.aaActiveWidth.toFloat() / OmowayViewportConfig.aaSourceWidth.toFloat(),
-        cropY: Float = OmowayViewportConfig.aaActiveHeight.toFloat() / OmowayViewportConfig.aaSourceHeight.toFloat()
+        cropY: Float = OmowayViewportConfig.aaActiveHeight.toFloat() / OmowayViewportConfig.aaSourceHeight.toFloat(),
+        useDynamicAaCrop: Boolean = true
     ): Surface? {
         if (isRunning.get()) return decoderInputSurface
         val readyLatch = CountDownLatch(1)
@@ -100,6 +108,7 @@ class MediaEncoder(
                 sourceHeight = sourceHeight,
                 cropX = cropX,
                 cropY = cropY,
+                useDynamicAaCrop = useDynamicAaCrop,
                 mediaProjection = null,
                 onReady = { readyLatch.countDown() },
                 onError = { err ->
@@ -108,7 +117,7 @@ class MediaEncoder(
                 }
             )
         }, "UMOX-GlEncoder60").apply {
-            priority = Thread.MAX_PRIORITY
+            priority = Thread.NORM_PRIORITY + 2
             start()
         }
 
@@ -130,7 +139,8 @@ class MediaEncoder(
             sourceWidth = width,
             sourceHeight = height,
             cropX = 1.0f,
-            cropY = 1.0f
+            cropY = 1.0f,
+            useDynamicAaCrop = false
         )
     }
 
@@ -158,6 +168,7 @@ class MediaEncoder(
                 sourceHeight = height,
                 cropX = 1.0f,
                 cropY = 1.0f,
+                useDynamicAaCrop = false,
                 mediaProjection = mediaProjection,
                 onReady = { readyLatch.countDown() },
                 onError = { err ->
@@ -166,7 +177,7 @@ class MediaEncoder(
                 }
             )
         }, "UMOX-ScreenEncoder60").apply {
-            priority = Thread.MAX_PRIORITY
+            priority = Thread.NORM_PRIORITY + 2
             start()
         }
 
@@ -181,6 +192,12 @@ class MediaEncoder(
 
     fun requestKeyFrame() {
         forceKeyFrameRequested.set(true)
+    }
+
+    fun clearSecondarySource() {
+        secondaryResetRequested.set(true)
+        pendingSecondaryFrames.set(0)
+        encoderThread?.let { LockSupport.unpark(it) }
     }
 
     /**
@@ -208,6 +225,7 @@ class MediaEncoder(
         sourceHeight: Int,
         cropX: Float,
         cropY: Float,
+        useDynamicAaCrop: Boolean,
         mediaProjection: MediaProjection?,
         onReady: () -> Unit,
         onError: (Throwable) -> Unit
@@ -217,6 +235,8 @@ class MediaEncoder(
         var eglCropper: EglSurfaceCropper? = null
         var captureSurfaceTexture: SurfaceTexture? = null
         var captureSurface: Surface? = null
+        var secondaryCaptureSurfaceTexture: SurfaceTexture? = null
+        var secondaryCaptureSurface: Surface? = null
         var callbackThread: HandlerThread? = null
 
         try {
@@ -234,10 +254,21 @@ class MediaEncoder(
                 setDefaultBufferSize(sourceWidth, sourceHeight)
                 setOnFrameAvailableListener({
                     pendingCaptureFrames.incrementAndGet()
+                    encoderThread?.let { LockSupport.unpark(it) }
                 }, callbackHandler)
             }
             captureSurface = Surface(captureSurfaceTexture)
             decoderInputSurface = captureSurface
+
+            secondaryCaptureSurfaceTexture = SurfaceTexture(eglCropper.secondaryOesTextureId).apply {
+                setDefaultBufferSize(640, 360)
+                setOnFrameAvailableListener({
+                    pendingSecondaryFrames.incrementAndGet()
+                    encoderThread?.let { LockSupport.unpark(it) }
+                }, callbackHandler)
+            }
+            secondaryCaptureSurface = Surface(secondaryCaptureSurfaceTexture)
+            secondaryInputSurface = secondaryCaptureSurface
 
             if (mediaProjection != null) {
                 virtualDisplay = mediaProjection.createVirtualDisplay(
@@ -256,47 +287,77 @@ class MediaEncoder(
 
             val bufferInfo = MediaCodec.BufferInfo()
             val transformMatrix = FloatArray(16)
+            val secondaryTransformMatrix = FloatArray(16)
             var hasReceivedFirstFrame = false
+            var hasReceivedSecondaryFrame = false
             var renderedFrames = 0L
             var lastKeyframeRenderedAt = 0L
+            var lastSourceFrameNs = 0L
             var spsBytes = ByteArray(0)
             var ppsBytes = ByteArray(0)
+            val reusableSliceOut = ByteArrayOutputStream(65536)
 
-            var frameIntervalNs = 1_000_000_000L / currentFps.coerceIn(15, 60)
+            var lastRenderNs = 0L
+            var frameIntervalNs: Long
             var nextRenderTargetNs = SystemClock.elapsedRealtimeNanos()
 
             while (isRunning.get()) {
                 val loopNowNs = SystemClock.elapsedRealtimeNanos()
 
-                // 1. Konsumsi frame baru dari SurfaceTexture jika tersedia
+                if (secondaryResetRequested.getAndSet(false)) {
+                    hasReceivedSecondaryFrame = false
+                }
+
+                // 1. Konsumsi frame baru dari SurfaceTexture utama & sekunder jika tersedia
                 var pending = pendingCaptureFrames.getAndSet(0)
-                if (pending > 0) {
+                val hadPrimaryFrame = pending > 0
+                if (hadPrimaryFrame) {
                     do {
                         captureSurfaceTexture.updateTexImage()
                         capturedSourceFrames++
                         pending--
                     } while (pending > 0)
                     captureSurfaceTexture.getTransformMatrix(transformMatrix)
+                    lastSourceFrameNs = loopNowNs
                     if (!hasReceivedFirstFrame) {
                         hasReceivedFirstFrame = true
                         onFirstSourceFrame?.invoke()
                     }
                 }
 
-                // 2. Pacing FPS (render frame baru atau ulangi frame terakhir)
-                frameIntervalNs = 1_000_000_000L / currentFps.coerceIn(15, 60)
-                val nowNs = SystemClock.elapsedRealtimeNanos()
-                if (hasReceivedFirstFrame && nowNs >= nextRenderTargetNs) {
-                    // Advance target waktu (seperti `z8.java` di WayXAuto)
-                    nextRenderTargetNs += frameIntervalNs
-                    if (nextRenderTargetNs <= nowNs) {
-                        nextRenderTargetNs += (((nowNs - nextRenderTargetNs) / frameIntervalNs) + 1L) * frameIntervalNs
-                    }
+                var pendingSec = pendingSecondaryFrames.getAndSet(0)
+                val hadSecondaryNew = pendingSec > 0
+                if (hadSecondaryNew) {
+                    do {
+                        secondaryCaptureSurfaceTexture.updateTexImage()
+                        pendingSec--
+                    } while (pendingSec > 0)
+                    secondaryCaptureSurfaceTexture.getTransformMatrix(secondaryTransformMatrix)
+                    hasReceivedSecondaryFrame = true
+                    lastSourceFrameNs = loopNowNs
+                }
+                val hadNewFrame = hadPrimaryFrame || hadSecondaryNew
 
-                    // Paksa KeyFrame setiap 6 frame (`qt.e` di WayXAuto) atau saat diminta cluster
+                // 2. Pacing FPS adaptif (turun ke 8 FPS saat layar statis >300ms pada mode Eco Anti-Panas)
+                val baseIntervalNs = 1_000_000_000L / currentFps.coerceIn(15, 60)
+                val isStaticIdle = AppConfig.ecoAntiOverheatMode &&
+                    hasReceivedFirstFrame &&
+                    lastSourceFrameNs > 0L &&
+                    (loopNowNs - lastSourceFrameNs) > 300_000_000L
+                frameIntervalNs = if (isStaticIdle) 125_000_000L else baseIntervalNs
+
+                val nowNs = SystemClock.elapsedRealtimeNanos()
+                val shouldRender = hasReceivedFirstFrame &&
+                    ((hadNewFrame && (nowNs - lastRenderNs) >= baseIntervalNs) || nowNs >= nextRenderTargetNs)
+                if (shouldRender) {
+                    lastRenderNs = nowNs
+                    nextRenderTargetNs = nowNs + frameIntervalNs
+
+                    // Paksa KeyFrame cerdas: tiap 45 frame (Eco) atau 15 frame (Normal) atau saat diminta cluster
+                    val keyIntervalFrames = if (AppConfig.ecoAntiOverheatMode) 45L else 15L
                     val needSync = forceKeyFrameRequested.getAndSet(false) ||
                         renderedFrames == 0L ||
-                        (renderedFrames - lastKeyframeRenderedAt) >= 6L
+                        (renderedFrames - lastKeyframeRenderedAt) >= keyIntervalFrames
 
                     if (needSync) {
                         try {
@@ -308,13 +369,37 @@ class MediaEncoder(
                         } catch (_: Exception) {}
                     }
 
-                    val isDashboard = ScreenCastService.currentMode == StreamMode.EV_DASHBOARD
-                    eglCropper.renderToEncoder(transformMatrix, cropX, cropY, nowNs, isDashboardMode = isDashboard)
-                    eglCropper.renderToPreviewIfAttached(transformMatrix, cropX, cropY, nowNs, isDashboardMode = isDashboard)
+                    val activeCropX = if (useDynamicAaCrop) {
+                        OmowayViewportConfig.aaActiveWidth.toFloat() / OmowayViewportConfig.aaSourceWidth.toFloat()
+                    } else {
+                        cropX
+                    }
+                    val activeCropY = if (useDynamicAaCrop) {
+                        OmowayViewportConfig.aaActiveHeight.toFloat() / OmowayViewportConfig.aaSourceHeight.toFloat()
+                    } else {
+                        cropY
+                    }
+
+                    eglCropper.renderToEncoder(
+                        transformMatrix = transformMatrix,
+                        cropX = activeCropX,
+                        cropY = activeCropY,
+                        presentationTimeNs = nowNs,
+                        hasSecondaryFrame = hasReceivedSecondaryFrame,
+                        secondaryTransformMatrix = secondaryTransformMatrix
+                    )
+                    eglCropper.renderToPreviewIfAttached(
+                        transformMatrix = transformMatrix,
+                        cropX = activeCropX,
+                        cropY = activeCropY,
+                        nowNs = nowNs,
+                        hasSecondaryFrame = hasReceivedSecondaryFrame,
+                        secondaryTransformMatrix = secondaryTransformMatrix
+                    )
                     renderedFrames++
                 }
 
-                // 3. Kuras (drain) output MediaCodec secara non-blocking (seperti `g.java` di WayXAuto)
+                // 3. Kuras (drain) output MediaCodec secara non-blocking
                 while (isRunning.get()) {
                     val outIdx = codec.dequeueOutputBuffer(bufferInfo, 0L)
                     if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -340,33 +425,23 @@ class MediaEncoder(
                             val rawBytes = ByteArray(bufferInfo.size)
                             outBuf.get(rawBytes)
 
-                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                                val sps = extractNaluByType(7, rawBytes)
-                                val pps = extractNaluByType(8, rawBytes)
-                                if (sps.isNotEmpty()) spsBytes = sps
-                                if (pps.isNotEmpty()) ppsBytes = pps
-                            } else {
-                                // Pastikan SPS/PPS terekstrak jika disisipkan inline oleh hardware encoder
-                                val inlineSps = extractNaluByType(7, rawBytes)
-                                val inlinePps = extractNaluByType(8, rawBytes)
-                                if (inlineSps.isNotEmpty()) spsBytes = inlineSps
-                                if (inlinePps.isNotEmpty()) ppsBytes = inlinePps
+                            val parsed = parseAndNormalizeAnnexB(rawBytes, reusableSliceOut)
+                            if (parsed.sps.isNotEmpty()) spsBytes = parsed.sps
+                            if (parsed.pps.isNotEmpty()) ppsBytes = parsed.pps
 
+                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && parsed.slice.isNotEmpty()) {
                                 val isKeyFrame = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ||
-                                    containsNaluType(5, rawBytes)
-                                val normalizedSlice = normalizeAnnexBNalus(rawBytes)
-                                if (normalizedSlice.isNotEmpty()) {
-                                    encodedOutputFrames++
-                                    onFrameEncoded(
-                                        EncodedVideoFrame(
-                                            annexBSlice = normalizedSlice,
-                                            isKeyFrame = isKeyFrame,
-                                            presentationTimeUs = bufferInfo.presentationTimeUs,
-                                            sps = spsBytes,
-                                            pps = ppsBytes
-                                        )
+                                    parsed.hasIdr
+                                encodedOutputFrames++
+                                onFrameEncoded(
+                                    EncodedVideoFrame(
+                                        annexBSlice = parsed.slice,
+                                        isKeyFrame = isKeyFrame,
+                                        presentationTimeUs = bufferInfo.presentationTimeUs,
+                                        sps = spsBytes,
+                                        pps = ppsBytes
                                     )
-                                }
+                                )
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
@@ -375,12 +450,12 @@ class MediaEncoder(
                     }
                 }
 
-                // 4. Park singkat (maks 2ms) jika belum waktunya frame berikutnya & tidak ada frame baru
-                if (pendingCaptureFrames.get() == 0) {
+                // 4. Event-driven park: tidur hingga jadwal frame berikutnya (dibangunkan instan oleh setOnFrameAvailableListener)
+                if (pendingCaptureFrames.get() == 0 && pendingSecondaryFrames.get() == 0) {
                     val waitNs = if (hasReceivedFirstFrame) {
-                        (nextRenderTargetNs - SystemClock.elapsedRealtimeNanos()).coerceIn(250_000L, 2_000_000L)
+                        (nextRenderTargetNs - SystemClock.elapsedRealtimeNanos()).coerceIn(500_000L, 12_000_000L)
                     } else {
-                        2_000_000L
+                        25_000_000L
                     }
                     LockSupport.parkNanos(waitNs)
                 }
@@ -394,6 +469,7 @@ class MediaEncoder(
         } finally {
             activeCodec = null
             decoderInputSurface = null
+            secondaryInputSurface = null
             try {
                 virtualDisplay?.release()
             } catch (_: Exception) {}
@@ -405,6 +481,13 @@ class MediaEncoder(
             try {
                 captureSurfaceTexture?.setOnFrameAvailableListener(null)
                 captureSurfaceTexture?.release()
+            } catch (_: Exception) {}
+            try {
+                secondaryCaptureSurface?.release()
+            } catch (_: Exception) {}
+            try {
+                secondaryCaptureSurfaceTexture?.setOnFrameAvailableListener(null)
+                secondaryCaptureSurfaceTexture?.release()
             } catch (_: Exception) {}
             try {
                 callbackThread?.quitSafely()
@@ -426,11 +509,12 @@ class MediaEncoder(
 
     private fun createConfiguredEncoder(): MediaCodec {
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val iFrameSec = if (AppConfig.ecoAntiOverheatMode) 2 else 1
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, currentBitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, currentFps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec)
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
@@ -450,7 +534,7 @@ class MediaEncoder(
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, currentBitrate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, currentFps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec)
                 setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
             }
             codec.configure(fallbackFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -471,6 +555,95 @@ class MediaEncoder(
     }
 
     companion object {
+        private class ParsedAnnexBResult(
+            val slice: ByteArray,
+            val hasIdr: Boolean,
+            val sps: ByteArray,
+            val pps: ByteArray
+        )
+
+        /**
+         * Single-pass NALU parser & Annex-B normalizer tanpa alokasi array berulang di hot-path.
+         * Menggabungkan ekstraksi SPS (7), PPS (8), deteksi IDR (5), pembuangan SEI/AUD/Filler (6/9/12),
+         * serta normalisasi start code 4-byte `00 00 00 01` dalam 1 kali lintasan.
+         */
+        private fun parseAndNormalizeAnnexB(
+            data: ByteArray,
+            reusableOut: ByteArrayOutputStream
+        ): ParsedAnnexBResult {
+            reusableOut.reset()
+            var sps = ByteArray(0)
+            var pps = ByteArray(0)
+            var hasIdr = false
+
+            if (data.isEmpty()) {
+                return ParsedAnnexBResult(ByteArray(0), false, sps, pps)
+            }
+
+            fun processSlice(start: Int, end: Int) {
+                val naluLen = end - start
+                if (naluLen <= 0) return
+                val nalType = data[start].toInt() and 0x1F
+                when (nalType) {
+                    7 -> {
+                        val out = ByteArray(4 + naluLen)
+                        out[3] = 1
+                        System.arraycopy(data, start, out, 4, naluLen)
+                        sps = out
+                    }
+                    8 -> {
+                        val out = ByteArray(4 + naluLen)
+                        out[3] = 1
+                        System.arraycopy(data, start, out, 4, naluLen)
+                        pps = out
+                    }
+                    6, 9, 12 -> {
+                        // Buang SEI, AUD, Filler
+                    }
+                    else -> {
+                        if (nalType == 5) hasIdr = true
+                        reusableOut.write(0)
+                        reusableOut.write(0)
+                        reusableOut.write(0)
+                        reusableOut.write(1)
+                        reusableOut.write(data, start, naluLen)
+                    }
+                }
+            }
+
+            if (startCodeLengthAt(0, data) > 0) {
+                var i = 0
+                while (i < data.size) {
+                    val scLen = startCodeLengthAt(i, data)
+                    val naluStart = i + scLen
+                    var scan = naluStart
+                    while (scan < data.size && startCodeLengthAt(scan, data) == 0) {
+                        scan++
+                    }
+                    processSlice(naluStart, scan)
+                    i = scan
+                }
+            } else {
+                var i = 0
+                while (i + 4 <= data.size) {
+                    val len = ((data[i].toInt() and 0xFF) shl 24) or
+                        ((data[i + 1].toInt() and 0xFF) shl 16) or
+                        ((data[i + 2].toInt() and 0xFF) shl 8) or
+                        (data[i + 3].toInt() and 0xFF)
+                    i += 4
+                    if (len in 1..(data.size - i)) {
+                        processSlice(i, i + len)
+                        i += len
+                    } else {
+                        break
+                    }
+                }
+            }
+
+            val slice = if (reusableOut.size() > 0) reusableOut.toByteArray() else ByteArray(0)
+            return ParsedAnnexBResult(slice, hasIdr, sps, pps)
+        }
+
         /**
          * Memecah buffer H.264 (baik Annex-B maupun AVC 4-byte length) menjadi daftar NALU tanpa start code (`r5.d`).
          */

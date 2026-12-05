@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.util.Log
 import android.view.Surface
+import com.umox.app.config.AppConfig
 import com.umox.app.stream.H264NaluSanitizer
 import com.umox.app.stream.OmowayViewportConfig
 import java.io.ByteArrayOutputStream
@@ -73,6 +74,8 @@ class AaHeadlessReceiver(
         const val KEYCODE_MEDIA_PREVIOUS = 88
         const val KEYCODE_MUSIC = 209
         const val KEYCODE_NAVIGATION = 280
+        const val KEYCODE_SEARCH = 84
+        const val KEYCODE_VOICE_ASSIST = 231
         const val KEYCODE_ROTARY = 65536
         const val KEYCODE_CUSTOM_2 = 65538
     }
@@ -105,7 +108,21 @@ class AaHeadlessReceiver(
 
     private var videoSessionId = 0
     private var audioSessionId = 0
+    private var micSessionId = 0
     private var decodedFrameCount = 0L
+
+    private val micManager = AaMicrophoneManager(
+        context = context,
+        onPcmFrame = { timestampUs, pcmData, length ->
+            sendMicPcmFrame(timestampUs, pcmData, length)
+        },
+        onStatusLog = { msg ->
+            onStatusChanged(msg)
+        }
+    )
+
+    val activeMicLabel: String
+        get() = micManager.activeMicLabel
 
     private var hwDecoder: MediaCodec? = null
     private var decoderOutputThread: Thread? = null
@@ -144,6 +161,7 @@ class AaHeadlessReceiver(
 
         isInputChannelOpen = false
         isVideoStreaming = false
+        micManager.stopCapture()
         releaseHwDecoder()
         try {
             activeTransport?.close()
@@ -190,6 +208,7 @@ class AaHeadlessReceiver(
             } finally {
                 isInputChannelOpen = false
                 isVideoStreaming = false
+                micManager.stopCapture()
                 releaseHwDecoder()
                 transport.close()
                 if (activeTransport == transport) {
@@ -374,7 +393,7 @@ class AaHeadlessReceiver(
             if (activeTransport != null && activeTransport!!.isConnected) {
                 // Sesi USB, Wireless WPP, atau transport lain sedang aktif
                 try {
-                    Thread.sleep(1500)
+                    Thread.sleep(500)
                 } catch (_: InterruptedException) {
                     break
                 }
@@ -398,7 +417,7 @@ class AaHeadlessReceiver(
 
             if (isRunning.get()) {
                 try {
-                    Thread.sleep(2000)
+                    Thread.sleep(700)
                 } catch (_: InterruptedException) {
                     break
                 }
@@ -502,7 +521,7 @@ class AaHeadlessReceiver(
             CH_VIDEO -> handleVideoChannel(msgType, msg, bodyOffset, bodyLen)
             CH_INPUT -> handleInputChannel(msgType)
             CH_AUDIO -> handleAudioChannel(msgType, msg, bodyOffset, bodyLen)
-            CH_MIC -> handleMicChannel(msgType)
+            CH_MIC -> handleMicChannel(msgType, msg, bodyOffset, bodyLen)
         }
     }
 
@@ -701,26 +720,66 @@ class AaHeadlessReceiver(
     }
 
     /**
-     * Persis `d0.java` lines 109-121: Saluran Microphone Source (Channel 5).
+     * Saluran Microphone Source (Channel 5):
+     * Menangani request `0x8005` (`AV_INPUT_OPEN_REQUEST`) dari Android Auto saat pengguna
+     * memanggil Google Assistant / Voice Command dan mengalirkan audio PCM 16kHz dari
+     * Intercom Bluetooth Helm (atau Mic HP jika BT tidak aktif).
      */
-    private fun handleMicChannel(msgType: Int) {
+    private fun handleMicChannel(msgType: Int, msg: ByteArray, offset: Int, len: Int) {
         when (msgType) {
             0x8000 -> { // MEDIA_SETUP_REQUEST (32768)
                 val resp = AaProto.encode {
                     writeVarint(1, 2)
-                    writeVarint(2, 1)
+                    writeVarint(2, 4) // max_unacked
                     writeVarint(3, 0)
                 }
                 sendEncryptedMessage(CH_MIC, false, 0x8003, resp)
             }
-            0x8005 -> { // MICROPHONE_REQUEST (32773)
+            0x8005 -> { // AV_INPUT_OPEN_REQUEST / MICROPHONE_REQUEST (32773)
+                val fields = AaProto.parseFields(msg, offset, len)
+                val open = (fields[1]?.firstOrNull() as? Long ?: 1L) != 0L
+                val useAnc = (fields[2]?.firstOrNull() as? Long ?: 0L) != 0L
+                val useEc = (fields[3]?.firstOrNull() as? Long ?: 0L) != 0L
+
+                val hasPerm = if (open) micManager.hasRecordPermission() else true
+                if (open && hasPerm) {
+                    micSessionId++
+                } else if (!open) {
+                    micManager.stopCapture()
+                }
+                val statusCode = if (!open || hasPerm) 0 else -1
+
                 val resp = AaProto.encode {
-                    writeVarint(1, 0)
-                    writeVarint(2, 0)
+                    writeVarint(1, statusCode)
+                    writeVarint(2, micSessionId)
                 }
                 sendEncryptedMessage(CH_MIC, false, 0x8006, resp)
+                if (open && hasPerm) {
+                    micManager.startCaptureAsync(useAnc, useEc)
+                }
+            }
+            0x8004 -> {
+                // MEDIA_ACK dari ponsel untuk chunk audio mikrofon - abaikan dengan bersih
             }
         }
+    }
+
+    private fun sendMicPcmFrame(timestampUs: Long, pcmData: ByteArray, length: Int) {
+        if (!isRunning.get() || activeTransport == null || tlsEngine?.isHandshakeFinished != true) return
+        val payload = ByteArray(8 + length)
+        var ts = timestampUs
+        for (i in 7 downTo 0) {
+            payload[i] = (ts and 0xFFL).toByte()
+            ts = ts ushr 8
+        }
+        System.arraycopy(pcmData, 0, payload, 8, length)
+        try {
+            sendEncryptedMessage(CH_MIC, false, 0x0000, payload)
+        } catch (_: Exception) {}
+    }
+
+    fun triggerVoiceAssist() {
+        sendKey(KEYCODE_VOICE_ASSIST)
     }
 
     /**
@@ -840,7 +899,7 @@ class AaHeadlessReceiver(
             KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER,
             KEYCODE_VOLUME_UP, KEYCODE_VOLUME_DOWN, KEYCODE_VOLUME_MUTE,
             KEYCODE_MEDIA_PLAY_PAUSE, KEYCODE_MEDIA_NEXT, KEYCODE_MEDIA_PREVIOUS,
-            KEYCODE_MUSIC, KEYCODE_NAVIGATION,
+            KEYCODE_MUSIC, KEYCODE_NAVIGATION, KEYCODE_SEARCH, KEYCODE_VOICE_ASSIST,
             KEYCODE_ROTARY, KEYCODE_CUSTOM_2
         )
 
@@ -865,10 +924,11 @@ class AaHeadlessReceiver(
                     writeVarint(1, 3) // MEDIA_CODEC_VIDEO_H264_BP = 3
                     writeMessage(4) { // video_configs (Field 4)
                         writeVarint(1, 2) // 1280x720
-                        writeVarint(2, 1) // 60 FPS
-                        writeVarint(3, OmowayViewportConfig.aaWidthMargin)  // 160
-                        writeVarint(4, OmowayViewportConfig.aaHeightMargin) // 360
-                        writeVarint(5, 160) // 160 dpi
+                        // 2 = VIDEO_FPS_30 (Eco/Anti-Panas), 1 = VIDEO_FPS_60
+                        writeVarint(2, if (AppConfig.ecoAntiOverheatMode || AppConfig.currentFps <= 30) 2 else 1)
+                        writeVarint(3, OmowayViewportConfig.aaWidthMargin)  // 160 atau 720 (Compact 1:1)
+                        writeVarint(4, OmowayViewportConfig.aaHeightMargin) // 360 atau 160 (Compact 1:1)
+                        writeVarint(5, OmowayViewportConfig.aaDpi)          // 160 atau 200 dpi
                     }
                     writeVarint(5, 1)
                 }

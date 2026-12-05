@@ -51,9 +51,10 @@
                         android:background="@drawable/bg_status_pill"
                         android:paddingHorizontal="9dp"
                         android:paddingVertical="2dp"
-                        android:text="AUTO 2.0"
-                        android:textColor="#00E5FF"
-                        android:textSize="10sp"
+                        android:text="GRAND TOURER"
+                        android:textColor="#D4AF6A"
+                        android:textSize="9.5sp"
+                        android:letterSpacing="0.06"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -61,8 +62,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="OMOWAY 960×360 • HARDWARE GPU BRIDGE"
-                    android:textColor="#8B949E"
+                    android:text="OMOWAY 960×360 • COCKPIT &amp; MEDIA BRIDGE"
+                    android:textColor="#9AA1AE"
                     android:textSize="10.5sp"
                     android:letterSpacing="0.05"
                     android:textStyle="bold" />
@@ -83,7 +84,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="MODE: STANDALONE ▼"
-                    android:textColor="#FFB74D"
+                    android:textColor="#E5A93C"
                     android:textSize="10sp"
                     android:textStyle="bold" />
 
@@ -95,7 +96,7 @@
                     android:paddingHorizontal="12dp"
                     android:paddingVertical="5dp"
                     android:text="● SIAGA"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -106,7 +107,7 @@
                     android:layout_marginTop="4dp"
                     android:fontFamily="monospace"
                     android:text="960×360 • IDLE"
-                    android:textColor="#6E7681"
+                    android:textColor="#636A77"
                     android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -162,7 +163,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="🔑 KUNCI BUILT-IN ✓"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -231,7 +232,7 @@
                         android:paddingHorizontal="7dp"
                         android:paddingVertical="3dp"
                         android:text="🔌 USB AOA: SIAGA"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="9.5sp"
                         android:textStyle="bold" />
 
@@ -244,7 +245,7 @@
                         android:paddingHorizontal="7dp"
                         android:paddingVertical="3dp"
                         android:text="📡 BT WPP: AKTIF"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -267,12 +268,12 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="6dp"
                         android:text="⚡ Bangunkan BT"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        app:backgroundTint="#162E22"
+                        app:backgroundTint="#13221B"
                         app:cornerRadius="8dp"
-                        app:strokeColor="#255239"
+                        app:strokeColor="#224233"
                         app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -286,12 +287,12 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="6dp"
                         android:text="🔌 Deteksi USB"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        app:backgroundTint="#162232"
+                        app:backgroundTint="#1E1B14"
                         app:cornerRadius="8dp"
-                        app:strokeColor="#2A3E57"
+                        app:strokeColor="#3E3524"
                         app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -304,12 +305,12 @@
                         android:insetBottom="0dp"
                         android:padding="0dp"
                         android:text="⚙"
-                        android:textColor="#8B949E"
+                        android:textColor="#9AA1AE"
                         android:textSize="13sp"
                         android:textStyle="bold"
-                        app:backgroundTint="#161B22"
+                        app:backgroundTint="#191C24"
                         app:cornerRadius="8dp"
-                        app:strokeColor="#30363D"
+                        app:strokeColor="#2B303C"
                         app:strokeWidth="1dp" />
                 </LinearLayout>
             </LinearLayout>
@@ -365,12 +366,12 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="12dp"
                     android:text="Auto-Link"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="10dp"
-                    app:strokeColor="#1F4B3E"
+                    app:strokeColor="#224233"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
@@ -487,23 +488,72 @@
                     android:orientation="vertical"
                     android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-black"
-                        android:letterSpacing="0.06"
-                        android:text="PRATINJAU LIVE 960×360 • 60 FPS ZERO-DELAY"
-                        android:textColor="#00E5FF"
-                        android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/tvPreviewTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-black"
+                    android:letterSpacing="0.06"
+                    android:text="PRATINJAU LIVE 960×360 • COCKPIT"
+                    android:textColor="#D4AF6A"
+                    android:textSize="11sp" />
 
-                    <TextView
+                <TextView
+                    android:id="@+id/tvPreviewSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="Tampilan Android Auto / Mirror / Media muncul langsung di sini.\nSentuh area pratinjau atau buka Fullscreen Zoom untuk navigasi lebih mudah."
+                    android:textColor="#9AA1AE"
+                    android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutSplitQuickControls"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
+                    android:layout_margin="6dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSplitLayoutCycle"
+                        style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="Tampilan Android Auto / Mirror / Test Video muncul langsung di sini.\nSentuh area pratinjau untuk mengontrol Android Auto."
-                        android:textColor="#8B949E"
-                        android:textSize="10.5sp" />
+                        android:layout_height="28dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="◫ Maps 38:62"
+                        android:textColor="#34C77B"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#CC13221B"
+                        app:cornerRadius="8dp"
+                        app:strokeColor="#4D34C77B"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSplitTune"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:layout_marginStart="5dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="🎛 Atur"
+                        android:textColor="#D4AF6A"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#CC1E1B14"
+                        app:cornerRadius="8dp"
+                        app:strokeColor="#4DD4AF6A"
+                        app:strokeWidth="1dp" />
                 </LinearLayout>
 
                 <TextView
@@ -512,66 +562,106 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="top|end"
                     android:layout_margin="6dp"
-                    android:background="#B30A1018"
+                    android:background="#CC0C0D11"
                     android:fontFamily="monospace"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
-                    android:text="960×360 • 60Hz GOP-6"
-                    android:textColor="#00E676"
+                    android:text="960×360 • ECO READY"
+                    android:textColor="#34C77B"
                     android:textSize="9.5sp"
                     android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTogglePreviewPower"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_gravity="bottom|start"
+                    android:layout_margin="6dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="9dp"
+                    android:text="👁 Preview: ON"
+                    android:textColor="#34C77B"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#CC14161C"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="#4D34C77B"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnExpandPreview"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_margin="6dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="⛶ Fullscreen &amp; Zoom"
+                    android:textColor="#D4AF6A"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#CC14161C"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="#5CD4AF6A"
+                    app:strokeWidth="1dp" />
             </FrameLayout>
 
             <!-- PRIMARY CTA: MULAI ANDROID AUTO / HENTIKAN -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnStartAndroidAuto"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="54dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="🚀  MULAI ANDROID AUTO (60 FPS)"
-                android:textColor="#041016"
-                android:textSize="14.5sp"
+                android:text="🧭  MULAI ANDROID AUTO"
+                android:textColor="#090A0D"
+                android:textSize="14sp"
                 android:fontFamily="sans-serif-black"
                 android:letterSpacing="0.04"
-                app:backgroundTint="#00E5FF"
+                app:backgroundTint="#D4AF6A"
                 app:cornerRadius="14dp" />
 
-            <!-- TOMBOL HYPER-COCKPIT 2026 EV DASHBOARD (STANDBY OMOWAY) -->
+            <!-- TOMBOL GRAND TOURER DASHBOARD (STANDBY OMOWAY) -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnStartDashboard"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="46dp"
                 android:layout_marginTop="8dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="⚡  DASHBOARD EV 2026 (STANDBY OMOWAY)"
-                android:textColor="#00F0FF"
-                android:textSize="13sp"
+                android:text="◈  DASHBOARD GRAND TOURER (STANDBY)"
+                android:textColor="#D4AF6A"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
-                app:backgroundTint="#0C1B2A"
+                app:backgroundTint="#181A22"
                 app:cornerRadius="12dp"
-                app:strokeColor="#00F0FF"
-                app:strokeWidth="1.2dp" />
+                app:strokeColor="#4DD4AF6A"
+                app:strokeWidth="1dp" />
 
             <!-- TOMBOL STOP STREAMING (Muncul saat streaming aktif) -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnStopCast"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="46dp"
                 android:layout_marginTop="8dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:text="⏹  HENTIKAN STREAMING"
-                android:textColor="#FF5252"
-                android:textSize="13sp"
+                android:textColor="#E05A5A"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:visibility="gone"
-                app:backgroundTint="#291217"
+                app:backgroundTint="#241417"
                 app:cornerRadius="12dp"
-                app:strokeColor="#5C2028"
+                app:strokeColor="#4D2429"
                 app:strokeWidth="1dp" />
 
             <!-- BARIS ROTARY KNOB STANG MOTOR (Putar Kiri / Pilih / Putar Kanan) -->
@@ -591,10 +681,10 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="◀ Putar Kiri"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="9dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -607,10 +697,10 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="● Pilih (Enter)"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="9dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -622,14 +712,14 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="Putar Kanan ▶"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="9dp" />
             </LinearLayout>
 
-            <!-- QUICK REMOTE BAR UNTUK KONTROL ANDROID AUTO -->
+            <!-- QUICK REMOTE BAR UNTUK KONTROL ANDROID AUTO & VOICE BT HELM -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -641,15 +731,15 @@
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
                     android:layout_height="38dp"
-                    android:layout_marginEnd="5dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:paddingHorizontal="4dp"
+                    android:paddingHorizontal="2dp"
                     android:text="🗺️ Maps"
-                    android:textColor="#E6EDF3"
-                    android:textSize="11sp"
-                    app:backgroundTint="#141E2B"
+                    android:textColor="#E6E8EC"
+                    android:textSize="10.5sp"
+                    app:backgroundTint="#181B22"
                     app:cornerRadius="10dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -657,31 +747,50 @@
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
                     android:layout_height="38dp"
-                    android:layout_marginEnd="5dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:paddingHorizontal="4dp"
+                    android:paddingHorizontal="2dp"
                     android:text="🎵 Musik"
-                    android:textColor="#E6EDF3"
-                    android:textSize="11sp"
-                    app:backgroundTint="#141E2B"
+                    android:textColor="#E6E8EC"
+                    android:textSize="10.5sp"
+                    app:backgroundTint="#181B22"
                     app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRemoteVoice"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="2dp"
+                    android:text="🎙 Voice"
+                    android:textColor="#D4AF6A"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#211D15"
+                    app:cornerRadius="10dp"
+                    app:strokeColor="#4D3E24"
+                    app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnRemotePlayPause"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
                     android:layout_height="38dp"
-                    android:layout_marginEnd="5dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:paddingHorizontal="4dp"
+                    android:paddingHorizontal="2dp"
                     android:text="⏯ Play"
-                    android:textColor="#E6EDF3"
-                    android:textSize="11sp"
-                    app:backgroundTint="#141E2B"
+                    android:textColor="#E6E8EC"
+                    android:textSize="10.5sp"
+                    app:backgroundTint="#181B22"
                     app:cornerRadius="10dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -692,12 +801,141 @@
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:paddingHorizontal="4dp"
+                    android:paddingHorizontal="2dp"
                     android:text="☀️ Siang"
-                    android:textColor="#00E5FF"
-                    android:textSize="11sp"
-                    app:backgroundTint="#141E2B"
+                    android:textColor="#D4AF6A"
+                    android:textSize="10.5sp"
+                    app:backgroundTint="#181B22"
                     app:cornerRadius="10dp" />
+            </LinearLayout>
+
+            <!-- CHIP PRIORITAS MIC INTERCOM BLUETOOTH HELM -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Routing Voice Command Google Assistant:"
+                    android:textColor="#9AA1AE"
+                    android:textSize="10.5sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnToggleBtMic"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="🎧 Mic BT Intercom: PRIORITAS"
+                    android:textColor="#34C77B"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#13221B"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="#224233"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ==================== 2A. MEDIA & ENTERTAINMENT PROXY (YOUTUBE CAST & DHANYTV IPTV) ==================== -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:layout_marginBottom="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MEDIA &amp; ENTERTAINMENT PROXY"
+                        android:textColor="#F5F6F8"
+                        android:textSize="13.5sp"
+                        android:fontFamily="sans-serif-black"
+                        android:letterSpacing="0.04" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="YouTube Leanback Cast (VacuumTube Style) &amp; DhanyTV IPTV"
+                        android:textColor="#9AA1AE"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_status_pill"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="960×360"
+                    android:textColor="#D4AF6A"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnStartYoutubeCast"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="📺 YouTube Cast TV"
+                    android:textColor="#D4AF6A"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#1E1B14"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="#4D3E24"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnStartIptv"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="📡 DhanyTV IPTV"
+                    android:textColor="#34C77B"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#13221B"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="#224233"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -752,12 +990,12 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="12dp"
                     android:text="✔ AKTIF"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="9dp"
-                    app:strokeColor="#1F4B3E"
+                    app:strokeColor="#224233"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
@@ -779,10 +1017,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="Standar HUD"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#1E1B14"
                     app:cornerRadius="8dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -796,10 +1034,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="Ekstra Lega"
-                    android:textColor="#E6EDF3"
+                    android:textColor="#E6E8EC"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#161F2C"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="8dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -812,10 +1050,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="Full 960×360"
-                    android:textColor="#8B949E"
+                    android:textColor="#9AA1AE"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#161F2C"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="8dp" />
             </LinearLayout>
 
@@ -848,7 +1086,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="120 px"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -858,8 +1096,8 @@
                     android:layout_height="wrap_content"
                     android:max="240"
                     android:progress="120"
-                    android:progressTint="#00E5FF"
-                    android:thumbTint="#00E5FF" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Margin Bawah (Hindari Baterai 93% & Status) -->
                 <LinearLayout
@@ -881,7 +1119,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="45 px"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -891,8 +1129,8 @@
                     android:layout_height="wrap_content"
                     android:max="120"
                     android:progress="45"
-                    android:progressTint="#00E5FF"
-                    android:thumbTint="#00E5FF" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Margin Atas (Hindari Jam 08:44 & Ikon Atas) -->
                 <LinearLayout
@@ -914,7 +1152,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="45 px"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -924,8 +1162,8 @@
                     android:layout_height="wrap_content"
                     android:max="120"
                     android:progress="45"
-                    android:progressTint="#00E5FF"
-                    android:thumbTint="#00E5FF" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Margin Kiri (Opsional) -->
                 <LinearLayout
@@ -947,7 +1185,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="0 px"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -957,8 +1195,8 @@
                     android:layout_height="wrap_content"
                     android:max="160"
                     android:progress="0"
-                    android:progressTint="#00E5FF"
-                    android:thumbTint="#00E5FF" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
             </LinearLayout>
 
             <!-- BAGIAN B: BOOST KECERAHAN & KONTRAS (LAWAN OVERLAY GELAP OMOWAY) -->
@@ -1003,12 +1241,12 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="12dp"
                     android:text="☀️ AKTIF"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="9dp"
-                    app:strokeColor="#1F4B3E"
+                    app:strokeColor="#224233"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
@@ -1030,10 +1268,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="☀️ Siang Terang"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="8dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1047,10 +1285,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="🔥 Terik Maksimal"
-                    android:textColor="#FFB300"
+                    android:textColor="#E5A93C"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#2B1F11"
+                    app:backgroundTint="#211D15"
                     app:cornerRadius="8dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1063,10 +1301,10 @@
                     android:insetBottom="0dp"
                     android:paddingHorizontal="4dp"
                     android:text="Normal (0%)"
-                    android:textColor="#8B949E"
+                    android:textColor="#9AA1AE"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#161F2C"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="8dp" />
             </LinearLayout>
 
@@ -1098,7 +1336,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="+32% (γ 0.68)"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1108,8 +1346,8 @@
                     android:layout_height="wrap_content"
                     android:max="55"
                     android:progress="32"
-                    android:progressTint="#00E676"
-                    android:thumbTint="#00E676" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Kecerahan (Brightness) -->
                 <LinearLayout
@@ -1131,7 +1369,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="+14%"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1141,8 +1379,8 @@
                     android:layout_height="wrap_content"
                     android:max="45"
                     android:progress="14"
-                    android:progressTint="#00E676"
-                    android:thumbTint="#00E676" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Kontras (Contrast) -->
                 <LinearLayout
@@ -1164,7 +1402,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="132%"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1174,8 +1412,8 @@
                     android:layout_height="wrap_content"
                     android:max="90"
                     android:progress="32"
-                    android:progressTint="#00E676"
-                    android:thumbTint="#00E676" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <!-- Ketajaman Warna (Saturation) -->
                 <LinearLayout
@@ -1197,7 +1435,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="135%"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1207,8 +1445,8 @@
                     android:layout_height="wrap_content"
                     android:max="90"
                     android:progress="35"
-                    android:progressTint="#00E676"
-                    android:thumbTint="#00E676" />
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
             </LinearLayout>
         </LinearLayout>
 
@@ -1248,8 +1486,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Level 1 (1.5M Anti-Lag) s/d Level 5 (16M Super HD)"
-                        android:textColor="#8B949E"
+                        android:text="Level 1 (1.5M Anti-Panas) s/d Level 5 (14M Super HD)"
+                        android:textColor="#9AA1AE"
                         android:textSize="10.5sp" />
                 </LinearLayout>
 
@@ -1257,13 +1495,64 @@
                     android:id="@+id/tvStreamQualityBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="#122822"
+                    android:background="#13221B"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
-                    android:text="● LEVEL 3: HD SEIMBANG (7M)"
-                    android:textColor="#00E676"
-                    android:textSize="10.5sp"
+                    android:text="● LV 2: ECO OPTIMAL (3.5M)"
+                    android:textColor="#34C77B"
+                    android:textSize="10sp"
                     android:fontFamily="sans-serif-black" />
+            </LinearLayout>
+
+            <!-- Toggle Mode Eco Anti-Overheat Samsung S22 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_glass_inner"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="❄ Mode Eco Anti-Overheat (S22)"
+                        android:textColor="#E6E8EC"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="30 FPS AA, Keyframe cerdas, &amp; adaptive idle 8 FPS"
+                        android:textColor="#9AA1AE"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnToggleEcoMode"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="❄ AKTIF"
+                    android:textColor="#34C77B"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#13221B"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="#224233"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
 
             <!-- 3 Tombol Preset Cepat -->
@@ -1271,7 +1560,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:layout_marginBottom="12dp">
 
                 <com.google.android.material.button.MaterialButton
@@ -1283,13 +1572,13 @@
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="⚡ Lv 1: Anti-Lag"
-                    android:textColor="#FFB300"
+                    android:text="❄ Lv 1: 1.5M"
+                    android:textColor="#E5A93C"
                     android:textSize="10sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#241B0E"
+                    app:backgroundTint="#211D15"
                     app:cornerRadius="9dp"
-                    app:strokeColor="#4A3414"
+                    app:strokeColor="#4D3E24"
                     app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1301,13 +1590,13 @@
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="⚖ Lv 3: HD (7M)"
-                    android:textColor="#00E5FF"
+                    android:text="⚖ Lv 2: Eco 3.5M"
+                    android:textColor="#D4AF6A"
                     android:textSize="10sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#1E1B14"
                     app:cornerRadius="9dp"
-                    app:strokeColor="#214059"
+                    app:strokeColor="#4D3E24"
                     app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1319,13 +1608,13 @@
                     android:layout_weight="1"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="🌟 Lv 5: Super HD"
-                    android:textColor="#00E676"
+                    android:text="✦ Lv 5: 60fps"
+                    android:textColor="#34C77B"
                     android:textSize="10sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="9dp"
-                    app:strokeColor="#1E4738"
+                    app:strokeColor="#224233"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
@@ -1341,7 +1630,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Lv 1 (1.5M)"
-                    android:textColor="#FFB300"
+                    android:textColor="#E5A93C"
                     android:textSize="11sp"
                     android:fontFamily="sans-serif-black" />
 
@@ -1351,15 +1640,15 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:max="4"
-                    android:progress="2"
-                    android:progressTint="#00E5FF"
-                    android:thumbTint="#00E5FF" />
+                    android:progress="1"
+                    android:progressTint="#D4AF6A"
+                    android:thumbTint="#D4AF6A" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Lv 5 (16M)"
-                    android:textColor="#00E676"
+                    android:text="Lv 5 (14M)"
+                    android:textColor="#34C77B"
                     android:textSize="11sp"
                     android:fontFamily="sans-serif-black" />
             </LinearLayout>
@@ -1370,12 +1659,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="#0D1520"
+                android:background="#0E1015"
                 android:padding="10dp"
                 android:textColor="#C9D1D9"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
-                android:text="Level 3: HD Seimbang (7.0 Mbps, 60 FPS) [Rekomendasi]\nKeseimbangan ideal antara ketajaman peta satelit dan kelancaran 60 FPS." />
+                android:text="Level 2: Eco Optimal (3.5 Mbps, 30 FPS) [Default Anti-Overheat]" />
         </LinearLayout>
 
         <!-- ==================== 3. MODE ALTERNATIF & KONFIGURASI JARINGAN ==================== -->
@@ -1413,12 +1702,12 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="📱 Mirror Layar HP"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#1E1B14"
                     app:cornerRadius="12dp"
-                    app:strokeColor="#214059"
+                    app:strokeColor="#3E3524"
                     app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1431,12 +1720,12 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="🎬 Test Video 960×360"
-                    android:textColor="#E6EDF3"
+                    android:textColor="#E6E8EC"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#161F2C"
+                    app:backgroundTint="#191C24"
                     app:cornerRadius="12dp"
-                    app:strokeColor="#26354A"
+                    app:strokeColor="#2B303C"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
@@ -1472,7 +1761,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:text="PASS: 12345678"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1545,9 +1834,9 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
                         android:text="Scan BLE"
-                        android:textColor="#E6EDF3"
+                        android:textColor="#E6E8EC"
                         android:textSize="10.5sp"
-                        app:backgroundTint="#172230"
+                        app:backgroundTint="#191C24"
                         app:cornerRadius="8dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -1561,9 +1850,9 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
                         android:text="Tautkan P2P"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="10.5sp"
-                        app:backgroundTint="#172230"
+                        app:backgroundTint="#191C24"
                         app:cornerRadius="8dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -1577,9 +1866,9 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
                         android:text="Direct P2P"
-                        android:textColor="#FFB300"
+                        android:textColor="#E5A93C"
                         android:textSize="10.5sp"
-                        app:backgroundTint="#172230"
+                        app:backgroundTint="#191C24"
                         app:cornerRadius="8dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -1592,9 +1881,9 @@
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
                         android:text="Reset Net"
-                        android:textColor="#8B949E"
+                        android:textColor="#9AA1AE"
                         android:textSize="10.5sp"
-                        app:backgroundTint="#172230"
+                        app:backgroundTint="#191C24"
                         app:cornerRadius="8dp" />
                 </LinearLayout>
             </LinearLayout>
@@ -1631,7 +1920,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="STATUS: --"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -1659,14 +1948,14 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-black"
                         android:text="--%"
-                        android:textColor="#00E676"
+                        android:textColor="#34C77B"
                         android:textSize="18sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="BATERAI"
-                        android:textColor="#8B949E"
+                        android:textColor="#9AA1AE"
                         android:textSize="9.5sp" />
                 </LinearLayout>
 
@@ -1687,14 +1976,14 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-black"
                         android:text="-- km"
-                        android:textColor="#00E5FF"
+                        android:textColor="#D4AF6A"
                         android:textSize="18sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="EST. JARAK"
-                        android:textColor="#8B949E"
+                        android:textColor="#9AA1AE"
                         android:textSize="9.5sp" />
                 </LinearLayout>
 
@@ -1769,10 +2058,10 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="⚡ Sync Telemetri BLE"
-                    android:textColor="#00E676"
+                    android:textColor="#34C77B"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122822"
+                    app:backgroundTint="#13221B"
                     app:cornerRadius="10dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1785,10 +2074,10 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:text="📡 Kueri Wi-Fi BLE"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#122230"
+                    app:backgroundTint="#1E1B14"
                     app:cornerRadius="10dp" />
             </LinearLayout>
         </LinearLayout>
@@ -1828,7 +2117,7 @@
                     android:minWidth="0dp"
                     android:paddingHorizontal="8dp"
                     android:text="Salin"
-                    android:textColor="#00E5FF"
+                    android:textColor="#D4AF6A"
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -1860,8 +2149,8 @@
                     android:focusableInTouchMode="false"
                     android:fontFamily="monospace"
                     android:lineSpacingExtra="2dp"
-                    android:text="[INIT] UMOX Auto 2.0 siap.\n"
-                    android:textColor="#7EE787"
+                    android:text="[INIT] UMOX Grand Tourer siap.\n"
+                    android:textColor="#B7C4B8"
                     android:textSize="10.5sp" />
             </ScrollView>
         </LinearLayout>
