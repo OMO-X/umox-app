@@ -8,6 +8,9 @@
 [![Resolution](https://img.shields.io/badge/Resolusi-960%C3%97360%20%40%2060Hz-orange.svg)](#)
 [![License](https://img.shields.io/badge/License-Apache%202.0-lightgrey.svg)](LICENSE)
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/T3W72BW09P)
+[![Trakteer](https://img.shields.io/badge/Trakteer-Dukung%20Kreator-be1e2d?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://trakteer.id/armadeas/tip?open=true)
+
 ---
 
 ## 🌟 Mengapa UMOX Auto Berbeda?
@@ -159,6 +162,14 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 * **Gunakan Mode Peta Vektor:** Di Google Maps, gunakan tampilan standar (hindari mode Satelit/foto udara saat malam hari karena tekstur foto satelit yang di-scale ke 960×360 menghasilkan bintik noise).
 * **Atur Boost Sesuai Waktu:** Di malam hari, atur Boost Anti-Redup ke **Normal (0%)** agar warna hitam OLED tetap pekat dan kontras tajam. Di siang hari terik, geser ke **30% - 50%**.
 * **Matikan Aplikasi OMOWAY Resmi:** Selalu pastikan aplikasi resmi OMOWAY di ponsel dalam status *Force Stop* sebelum menghubungkan UMOX, agar tidak terjadi perebutan soket TCP Port 9527.
+
+---
+
+## ☕ Dukungan & Donasi
+Jika aplikasi **UMOX Auto** bermanfaat untuk perjalanan Anda dan ingin mendukung pengembangan fitur-fitur berikutnya, Anda dapat memberikan dukungan melalui:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/T3W72BW09P)
+[![Trakteer](https://img.shields.io/badge/Trakteer-Dukung%20Kreator-be1e2d?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://trakteer.id/armadeas/tip?open=true)
 
 ---
 
